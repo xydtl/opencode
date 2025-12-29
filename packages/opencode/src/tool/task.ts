@@ -11,6 +11,7 @@ import { iife } from "@/util/iife"
 import { defer } from "@/util/defer"
 import { Config } from "../config/config"
 import { PermissionNext } from "@/permission/next"
+import { Provider } from "../provider/provider"
 
 const parameters = z.object({
   description: z.string().describe("A short (3-5 words) description of the task"),
@@ -123,10 +124,11 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         })
       })
 
-      const model = agent.model ?? {
-        modelID: msg.info.modelID,
-        providerID: msg.info.providerID,
-      }
+      const defaultModel = await Provider.defaultModel()
+      const extraModel = ctx.extra?.model?.modelID ? ctx.extra.model : undefined
+      const agentModel = agent.model?.modelID ? agent.model : undefined
+      const msgModel = msg.info.modelID ? { modelID: msg.info.modelID, providerID: msg.info.providerID } : undefined
+      const model = extraModel ?? agentModel ?? msgModel ?? defaultModel
 
       function cancel() {
         SessionPrompt.cancel(session.id)
