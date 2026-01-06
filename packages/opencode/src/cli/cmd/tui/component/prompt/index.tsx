@@ -1,8 +1,8 @@
-import { BoxRenderable, TextareaRenderable, MouseEvent, PasteEvent, t, dim, fg } from "@opentui/core"
+import { BoxRenderable, TextareaRenderable, MouseEvent, PasteEvent, t, dim, fg, RGBA } from "@opentui/core"
 import { createEffect, createMemo, type JSX, onMount, createSignal, onCleanup, Show, Switch, Match } from "solid-js"
 import "opentui-spinner/solid"
 import { useLocal } from "@tui/context/local"
-import { useTheme } from "@tui/context/theme"
+import { useTheme, selectedForeground } from "@tui/context/theme"
 import { EmptyBorder } from "@tui/component/border"
 import { useSDK } from "@tui/context/sdk"
 import { useRoute } from "@tui/context/route"
@@ -30,6 +30,8 @@ import { DialogAlert } from "../../ui/dialog-alert"
 import { useToast } from "../../ui/toast"
 import { useKV } from "../../context/kv"
 import { useTextareaKeybindings } from "../textarea-keybindings"
+import { DialogAgent } from "../dialog-agent"
+import { DialogModel } from "../dialog-model"
 
 export type PromptProps = {
   sessionID?: string
@@ -72,6 +74,13 @@ export function Prompt(props: PromptProps) {
   const renderer = useRenderer()
   const { theme, syntax } = useTheme()
   const kv = useKV()
+
+  const hoverFg = createMemo(() => selectedForeground(theme))
+
+  const [agentHover, setAgentHover] = createSignal(false)
+  const [modelNameHover, setModelNameHover] = createSignal(false)
+  const [agentCycleHover, setAgentCycleHover] = createSignal(false)
+  const [commandListHover, setCommandListHover] = createSignal(false)
 
   function promptModelWarning() {
     toast.show({
@@ -932,17 +941,42 @@ export function Prompt(props: PromptProps) {
               syntaxStyle={syntax()}
             />
             <box flexDirection="row" flexShrink={0} paddingTop={1} gap={1}>
-              <text fg={highlight()}>
-                {store.mode === "shell" ? "Shell" : Locale.titlecase(local.agent.current().name)}{" "}
-              </text>
+              <box
+                backgroundColor={agentHover() ? theme.primary : RGBA.fromInts(0, 0, 0, 0)}
+                onMouseOver={() => {
+                  if (store.mode === "shell") return
+                  setAgentHover(true)
+                }}
+                onMouseOut={() => setAgentHover(false)}
+                onMouseUp={() => {
+                  if (store.mode === "shell") return
+                  dialog.replace(() => <DialogAgent />)
+                }}
+              >
+                <text fg={agentHover() ? hoverFg() : highlight()}>
+                  {store.mode === "shell" ? "Shell" : Locale.titlecase(local.agent.current().name)}{" "}
+                </text>
+              </box>
               <Show when={store.mode === "normal"}>
-                <box flexDirection="row" gap={1}>
-                  <text flexShrink={0} fg={keybind.leader ? theme.textMuted : theme.text}>
+                <box
+                  flexDirection="row"
+                  gap={1}
+                  backgroundColor={modelNameHover() ? theme.primary : RGBA.fromInts(0, 0, 0, 0)}
+                  onMouseOver={() => setModelNameHover(true)}
+                  onMouseOut={() => setModelNameHover(false)}
+                  onMouseUp={() => {
+                    dialog.replace(() => <DialogModel />)
+                  }}
+                >
+                  <text
+                    flexShrink={0}
+                    fg={modelNameHover() ? hoverFg() : keybind.leader ? theme.textMuted : theme.text}
+                  >
                     {local.model.parsed().model}
                   </text>
-                  <text fg={theme.textMuted}>{local.model.parsed().provider}</text>
+                  <text fg={modelNameHover() ? hoverFg() : theme.textMuted}>{local.model.parsed().provider}</text>
                   <Show when={showVariant()}>
-                    <text fg={theme.textMuted}>·</text>
+                    <text fg={modelNameHover() ? hoverFg() : theme.textMuted}>·</text>
                     <text>
                       <span style={{ fg: theme.warning, bold: true }}>{local.model.variant.current()}</span>
                     </text>
@@ -1062,12 +1096,28 @@ export function Prompt(props: PromptProps) {
             <box gap={2} flexDirection="row">
               <Switch>
                 <Match when={store.mode === "normal"}>
-                  <text fg={theme.text}>
-                    {keybind.print("agent_cycle")} <span style={{ fg: theme.textMuted }}>switch agent</span>
-                  </text>
-                  <text fg={theme.text}>
-                    {keybind.print("command_list")} <span style={{ fg: theme.textMuted }}>commands</span>
-                  </text>
+                  <box
+                    backgroundColor={agentCycleHover() ? theme.primary : RGBA.fromInts(0, 0, 0, 0)}
+                    onMouseOver={() => setAgentCycleHover(true)}
+                    onMouseOut={() => setAgentCycleHover(false)}
+                    onMouseUp={() => dialog.replace(() => <DialogAgent />)}
+                  >
+                    <text fg={agentCycleHover() ? hoverFg() : theme.text}>
+                      {keybind.print("agent_cycle")} {" "}
+                      <span style={{ fg: agentCycleHover() ? hoverFg() : theme.textMuted }}>switch agent</span>
+                    </text>
+                  </box>
+                  <box
+                    backgroundColor={commandListHover() ? theme.primary : RGBA.fromInts(0, 0, 0, 0)}
+                    onMouseOver={() => setCommandListHover(true)}
+                    onMouseOut={() => setCommandListHover(false)}
+                    onMouseUp={() => command.show()}
+                  >
+                    <text fg={commandListHover() ? hoverFg() : theme.text}>
+                      {keybind.print("command_list")} {" "}
+                      <span style={{ fg: commandListHover() ? hoverFg() : theme.textMuted }}>commands</span>
+                    </text>
+                  </box>
                 </Match>
                 <Match when={store.mode === "shell"}>
                   <text fg={theme.text}>
