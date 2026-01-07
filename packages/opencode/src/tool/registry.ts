@@ -63,11 +63,24 @@ export namespace ToolRegistry {
         parameters: z.object(def.args),
         description: def.description,
         execute: async (args, ctx) => {
-          const result = await def.execute(args as any, ctx)
+          let capturedTitle = ""
+          let capturedMetadata: Record<string, unknown> = {}
+          const wrappedCtx = {
+            ...ctx,
+            metadata: (input: { title?: string; metadata?: Record<string, unknown> }) => {
+              if (input.title) capturedTitle = input.title
+              if (input.metadata) capturedMetadata = { ...capturedMetadata, ...input.metadata }
+              return ctx.metadata(input)
+            },
+          }
+          const result = await def.execute(
+            args as Record<string, unknown>,
+            wrappedCtx as unknown as Parameters<typeof def.execute>[1],
+          )
           return {
-            title: "",
+            title: capturedTitle,
             output: result,
-            metadata: {},
+            metadata: capturedMetadata,
           }
         },
       }),
