@@ -4,6 +4,7 @@ import { cmd } from "./cmd"
 import { withNetworkOptions, resolveNetworkOptions } from "../network"
 import open from "open"
 import { networkInterfaces } from "os"
+import { Wildcard } from "@/util/wildcard"
 
 function getNetworkIPs() {
   const nets = networkInterfaces()
@@ -29,11 +30,17 @@ function getNetworkIPs() {
 
 export const WebCommand = cmd({
   command: "web",
-  builder: (yargs) => withNetworkOptions(yargs),
+  builder: (yargs) =>
+    withNetworkOptions(yargs).option("tools", {
+      type: "string",
+      describe:
+        "comma-separated tool patterns to enable/disable (e.g., '-*,read,write,webfetch' to only enable those three)",
+    }),
   describe: "starts a headless opencode server",
   handler: async (args) => {
     const opts = await resolveNetworkOptions(args)
-    const server = Server.listen(opts)
+    const tools = Wildcard.parseToolsPattern(args.tools)
+    const server = Server.listen({ ...opts, tools })
     UI.empty()
     UI.println(UI.logo("  "))
     UI.empty()
