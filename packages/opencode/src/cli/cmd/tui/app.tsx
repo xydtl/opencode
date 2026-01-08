@@ -654,7 +654,7 @@ function ErrorComponent(props: {
 }) {
   const term = useTerminalDimensions()
   useKeyboard((evt) => {
-    if (evt.ctrl && evt.name === "c") {
+    if (evt.ctrl && (evt.name === "c" || evt.baseCode === 99)) {
       props.onExit()
     }
   })
