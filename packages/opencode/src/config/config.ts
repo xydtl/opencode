@@ -527,6 +527,7 @@ export namespace Config {
   export const Agent = z
     .object({
       model: z.string().optional(),
+      variant: z.string().optional().describe("Default variant to use for this agent"),
       temperature: z.number().optional(),
       top_p: z.number().optional(),
       prompt: z.string().optional(),
@@ -558,6 +559,7 @@ export namespace Config {
       const knownKeys = new Set([
         "name",
         "model",
+        "variant",
         "prompt",
         "description",
         "temperature",

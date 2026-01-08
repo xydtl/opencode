@@ -379,6 +379,7 @@ export namespace MessageV2 {
       }),
     }),
     finish: z.string().optional(),
+    variant: z.string().optional(),
   }).meta({
     ref: "AssistantMessage",
   })

@@ -18,6 +18,8 @@ const parameters = z.object({
   subagent_type: z.string().describe("The type of specialized agent to use for this task"),
   session_id: z.string().describe("Existing Task session to continue").optional(),
   command: z.string().describe("The command that triggered this task").optional(),
+  model: z.string().describe("Override the subagent's model (format: providerID/modelID)").optional(),
+  variant: z.string().describe("Override the subagent's variant (e.g. 'low', 'medium', 'high')").optional(),
 })
 
 export const TaskTool = Tool.define("task", async (ctx) => {
@@ -130,10 +132,23 @@ export const TaskTool = Tool.define("task", async (ctx) => {
         })
       })
 
-      const model = agent.model ?? {
-        modelID: msg.info.modelID,
-        providerID: msg.info.providerID,
-      }
+      // Model priority: param override > agent config > parent context
+      const model = (() => {
+        if (params.model) {
+          const [providerID, ...rest] = params.model.split("/")
+          const modelID = rest.join("/")
+          if (!providerID || !modelID) {
+            throw new Error(`Invalid model format: ${params.model}. Expected: providerID/modelID`)
+          }
+          return { providerID, modelID }
+        }
+        return (
+          agent.model ?? {
+            modelID: msg.info.modelID,
+            providerID: msg.info.providerID,
+          }
+        )
+      })()
 
       function cancel() {
         SessionPrompt.cancel(session.id)
@@ -150,6 +165,10 @@ export const TaskTool = Tool.define("task", async (ctx) => {
           providerID: model.providerID,
         },
         agent: agent.name,
+        // Variant priority: param override > subagent's configured variant > undefined.
+        // Model priority: param override > subagent's configured model > parent's model.
+        // This allows orchestrator agents to dynamically assign model+variant per task.
+        variant: params.variant ?? agent.variant,
         tools: {
           todowrite: false,
           todoread: false,

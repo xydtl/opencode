@@ -6077,6 +6077,9 @@
           },
           "finish": {
             "type": "string"
+          },
+          "variant": {
+            "type": "string"
           }
         },
         "required": [
@@ -8670,6 +8673,10 @@
           "model": {
             "type": "string"
           },
+          "variant": {
+            "description": "Default variant to use for this agent",
+            "type": "string"
+          },
           "temperature": {
             "type": "number"
           },
@@ -10305,6 +10312,9 @@
             "required": ["modelID", "providerID"]
           },
           "prompt": {
+            "type": "string"
+          },
+          "variant": {
             "type": "string"
           },
           "options": {
