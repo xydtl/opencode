@@ -1,5 +1,6 @@
 import { QuestionTool } from "./question"
 import { BashTool } from "./bash"
+import { CdTool } from "./cd"
 import { EditTool } from "./edit"
 import { GlobTool } from "./glob"
 import { GrepTool } from "./grep"
@@ -95,6 +96,7 @@ export namespace ToolRegistry {
       InvalidTool,
       ...(Flag.OPENCODE_CLIENT === "cli" ? [QuestionTool] : []),
       BashTool,
+      CdTool,
       ReadTool,
       GlobTool,
       GrepTool,
