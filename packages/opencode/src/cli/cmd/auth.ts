@@ -276,6 +276,7 @@ export const AuthLoginCommand = cmd({
           google: 4,
           openrouter: 5,
           vercel: 6,
+          databricks: 7,
         }
         let provider = await prompts.autocomplete({
           message: "Select provider",
@@ -341,6 +342,18 @@ export const AuthLoginCommand = cmd({
               "  2. AWS credential chain (profile, access keys, IAM roles)\n\n" +
               "Configure via opencode.json options (profile, region, endpoint) or\n" +
               "AWS environment variables (AWS_PROFILE, AWS_REGION, AWS_ACCESS_KEY_ID).",
+          )
+        }
+
+        if (provider === "databricks") {
+          prompts.log.info(
+            "Databricks Foundation Model APIs authentication:\n" +
+              "  Set DATABRICKS_HOST to your workspace URL (e.g., https://dbc-xxx.cloud.databricks.com)\n\n" +
+              "Authentication options (in priority order):\n" +
+              "  1. PAT: Enter your Personal Access Token below, or set DATABRICKS_TOKEN\n" +
+              "     Create at: Workspace > Settings > Developer > Access tokens\n" +
+              "  2. OAuth M2M (Azure): Set DATABRICKS_CLIENT_ID + DATABRICKS_CLIENT_SECRET\n" +
+              "  3. Azure AD: Set ARM_CLIENT_ID + ARM_CLIENT_SECRET + ARM_TENANT_ID",
           )
         }
 

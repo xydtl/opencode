@@ -438,6 +438,269 @@ export namespace Provider {
         },
       }
     },
+    databricks: async (input) => {
+      const config = await Config.get()
+      const providerConfig = config.provider?.["databricks"]
+      const auth = await Auth.get("databricks")
+
+      // Host resolution: 1) config file, 2) env var
+      const configHost = providerConfig?.options?.baseURL ?? providerConfig?.options?.host
+      const envHost = Env.get("DATABRICKS_HOST")
+      const host = configHost ?? envHost
+
+      if (!host) return { autoload: false }
+
+      // Authentication precedence:
+      // 1. PAT token (DATABRICKS_TOKEN or stored auth)
+      // 2. OAuth M2M (DATABRICKS_CLIENT_ID + DATABRICKS_CLIENT_SECRET) for Azure
+      // 3. Azure AD Service Principal (azure_client_id + azure_client_secret + azure_tenant_id)
+      const token = Env.get("DATABRICKS_TOKEN") ?? (auth?.type === "api" ? auth.key : undefined)
+
+      // OAuth M2M credentials for Azure Databricks
+      const clientId =
+        Env.get("DATABRICKS_CLIENT_ID") ??
+        providerConfig?.options?.clientId ??
+        (auth?.type === "oauth" ? (auth as any).clientId : undefined)
+      const clientSecret =
+        Env.get("DATABRICKS_CLIENT_SECRET") ??
+        providerConfig?.options?.clientSecret ??
+        (auth?.type === "oauth" ? (auth as any).clientSecret : undefined)
+
+      // Azure AD Service Principal credentials
+      const azureClientId = Env.get("ARM_CLIENT_ID") ?? providerConfig?.options?.azureClientId
+      const azureClientSecret = Env.get("ARM_CLIENT_SECRET") ?? providerConfig?.options?.azureClientSecret
+      const azureTenantId = Env.get("ARM_TENANT_ID") ?? providerConfig?.options?.azureTenantId
+
+      // Determine which auth method to use
+      const hasOAuthM2M = clientId && clientSecret
+      const hasAzureAD = azureClientId && azureClientSecret && azureTenantId
+      const hasPAT = Boolean(token)
+
+      if (!hasPAT && !hasOAuthM2M && !hasAzureAD) return { autoload: false }
+
+      // Databricks Foundation Model APIs use OpenAI-compatible endpoints
+      // The base URL format is: https://<workspace-url>/serving-endpoints
+      // If baseURL is already a full path (includes /serving-endpoints), use it as-is
+      const baseURL = host.includes("/serving-endpoints")
+        ? host.replace(/\/$/, "")
+        : host.replace(/\/$/, "") + "/serving-endpoints"
+
+      // For OAuth M2M, we need to fetch an access token
+      let accessToken: string | undefined = token
+      if (!accessToken && hasOAuthM2M) {
+        // Fetch OAuth token from Databricks OIDC endpoint
+        const tokenEndpoint = `${host.replace(/\/$/, "")}/oidc/v1/token`
+        try {
+          const response = await fetch(tokenEndpoint, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/x-www-form-urlencoded",
+              Authorization: `Basic ${Buffer.from(`${clientId}:${clientSecret}`).toString("base64")}`,
+            },
+            body: "grant_type=client_credentials&scope=all-apis",
+          })
+          if (response.ok) {
+            const data = (await response.json()) as { access_token: string }
+            accessToken = data.access_token
+          }
+        } catch (e) {
+          log.error("Failed to fetch Databricks OAuth token", { error: e })
+        }
+      }
+
+      // For Azure AD Service Principal, we need to fetch an Azure AD token first
+      if (!accessToken && hasAzureAD) {
+        try {
+          // Get Azure AD token for Databricks resource
+          const aadTokenEndpoint = `https://login.microsoftonline.com/${azureTenantId}/oauth2/v2.0/token`
+          const response = await fetch(aadTokenEndpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body: new URLSearchParams({
+              grant_type: "client_credentials",
+              client_id: azureClientId,
+              client_secret: azureClientSecret,
+              scope: "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default", // Azure Databricks resource ID
+            }).toString(),
+          })
+          if (response.ok) {
+            const data = (await response.json()) as { access_token: string }
+            accessToken = data.access_token
+          }
+        } catch (e) {
+          log.error("Failed to fetch Azure AD token for Databricks", { error: e })
+        }
+      }
+
+      if (!accessToken) return { autoload: false }
+
+      // Define default Databricks Foundation Model API endpoints
+      // These are the pay-per-token endpoints available in most workspaces
+      // Users can override or add more models in their opencode.json config
+      const defaultModels: Record<string, ModelsDev.Model> = {
+        "databricks-claude-sonnet-4": {
+          id: "databricks-claude-sonnet-4",
+          name: "Claude Sonnet 4 (Databricks)",
+          family: "claude-sonnet",
+          attachment: true,
+          reasoning: false,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-05-22",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 3, output: 15, cache_read: 0.3 },
+          limit: { context: 200000, output: 64000 },
+          options: {},
+        },
+        "databricks-claude-sonnet-4-5": {
+          id: "databricks-claude-sonnet-4-5",
+          name: "Claude Sonnet 4.5 (Databricks)",
+          family: "claude-sonnet",
+          attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-10-22",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 3, output: 15, cache_read: 0.3 },
+          limit: { context: 200000, output: 64000 },
+          options: {},
+        },
+        "databricks-claude-haiku-4-5": {
+          id: "databricks-claude-haiku-4-5",
+          name: "Claude Haiku 4.5 (Databricks)",
+          family: "claude-haiku",
+          attachment: true,
+          reasoning: false,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-10-22",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 0.8, output: 4, cache_read: 0.08 },
+          limit: { context: 200000, output: 8192 },
+          options: {},
+        },
+        "databricks-claude-opus-4-5": {
+          id: "databricks-claude-opus-4-5",
+          name: "Claude Opus 4.5 (Databricks)",
+          family: "claude-opus",
+          attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-10-22",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 15, output: 75, cache_read: 1.5 },
+          limit: { context: 200000, output: 32000 },
+          options: {},
+        },
+        "databricks-meta-llama-3-3-70b-instruct": {
+          id: "databricks-meta-llama-3-3-70b-instruct",
+          name: "Meta Llama 3.3 70B Instruct (Databricks)",
+          family: "llama-3.3",
+          attachment: false,
+          reasoning: false,
+          tool_call: true,
+          temperature: true,
+          release_date: "2024-12-06",
+          modalities: { input: ["text"], output: ["text"] },
+          cost: { input: 0.65, output: 2.56 },
+          limit: { context: 128000, output: 4096 },
+          options: {},
+        },
+        "databricks-gpt-5-mini": {
+          id: "databricks-gpt-5-mini",
+          name: "GPT-5 Mini (Databricks)",
+          family: "gpt-5",
+          attachment: true,
+          reasoning: false,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-07-18",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 0.15, output: 0.6, cache_read: 0.075 },
+          limit: { context: 128000, output: 16384 },
+          options: {},
+        },
+        "databricks-gpt-5-nano": {
+          id: "databricks-gpt-5-nano",
+          name: "GPT-5 Nano (Databricks)",
+          family: "gpt-5",
+          attachment: true,
+          reasoning: false,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-07-18",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 0.075, output: 0.3, cache_read: 0.0375 },
+          limit: { context: 128000, output: 16384 },
+          options: {},
+        },
+        "databricks-gemini-2-5-flash": {
+          id: "databricks-gemini-2-5-flash",
+          name: "Gemini 2.5 Flash (Databricks)",
+          family: "gemini-2.5",
+          attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-04-17",
+          modalities: { input: ["text", "image", "audio", "video"], output: ["text"] },
+          cost: { input: 0.15, output: 0.6, cache_read: 0.0375 },
+          limit: { context: 1048576, output: 65536 },
+          options: {},
+        },
+        "databricks-gemini-3-flash": {
+          id: "databricks-gemini-3-flash",
+          name: "Gemini 3 Flash (Databricks)",
+          family: "gemini-3",
+          attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-12-11",
+          modalities: { input: ["text", "image", "audio", "video"], output: ["text"] },
+          cost: { input: 0.1, output: 0.4, cache_read: 0.025 },
+          limit: { context: 1048576, output: 65536 },
+          options: {},
+        },
+        "databricks-gemini-3-pro": {
+          id: "databricks-gemini-3-pro",
+          name: "Gemini 3 Pro (Databricks)",
+          family: "gemini-3",
+          attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-12-11",
+          modalities: { input: ["text", "image", "audio", "video"], output: ["text"] },
+          cost: { input: 1.25, output: 10, cache_read: 0.3125 },
+          limit: { context: 2097152, output: 65536 },
+          options: {},
+        },
+      }
+
+      // Add default models to the input provider if not already defined
+      for (const [modelID, model] of Object.entries(defaultModels)) {
+        if (!input.models[modelID]) {
+          input.models[modelID] = model
+        }
+      }
+
+      return {
+        autoload: true,
+        async getModel(sdk: any, modelID: string, _options?: Record<string, any>) {
+          return sdk.chat(modelID)
+        },
+        options: {
+          baseURL,
+          apiKey: accessToken,
+          headers: {
+            "User-Agent": "opencode",
+          },
+        },
+      }
+    },
   }
 
   export const Model = z
@@ -639,6 +902,19 @@ export namespace Provider {
           ...model,
           providerID: "github-copilot-enterprise",
         })),
+      }
+    }
+
+    // Add Databricks provider for Foundation Model APIs
+    // This provider is not in models.dev so we create it programmatically
+    if (!database["databricks"]) {
+      database["databricks"] = {
+        id: "databricks",
+        name: "Databricks",
+        source: "custom",
+        env: ["DATABRICKS_TOKEN"],
+        options: {},
+        models: {},
       }
     }
 
