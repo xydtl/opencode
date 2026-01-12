@@ -400,6 +400,12 @@ test("Databricks: model capabilities are set correctly", async () => {
       expect(claudeModel).toBeDefined()
       expect(claudeModel.capabilities.toolcall).toBe(true)
       expect(claudeModel.capabilities.attachment).toBe(true)
+
+      // Check Llama model capabilities
+      const llamaModel = providers["databricks"].models["databricks-llama-4-maverick"]
+      expect(llamaModel).toBeDefined()
+      expect(llamaModel.capabilities.toolcall).toBe(true)
+      expect(llamaModel.capabilities.attachment).toBe(false) // Llama doesn't support images
     },
   })
 })

@@ -352,8 +352,9 @@ export const AuthLoginCommand = cmd({
               "Authentication options (in priority order):\n" +
               "  1. PAT: Enter your Personal Access Token below, or set DATABRICKS_TOKEN\n" +
               "     Create at: Workspace > Settings > Developer > Access tokens\n" +
-              "  2. OAuth M2M (Azure): Set DATABRICKS_CLIENT_ID + DATABRICKS_CLIENT_SECRET\n" +
-              "  3. Azure AD: Set ARM_CLIENT_ID + ARM_CLIENT_SECRET + ARM_TENANT_ID",
+              "  2. OAuth M2M: Set DATABRICKS_CLIENT_ID + DATABRICKS_CLIENT_SECRET\n" +
+              "  3. Azure AD Service Principal: Set ARM_CLIENT_ID + ARM_CLIENT_SECRET + ARM_TENANT_ID\n" +
+              "  4. Azure CLI (auto): For Azure Databricks, will use 'az account get-access-token' if logged in",
           )
         }
 

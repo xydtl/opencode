@@ -475,8 +475,10 @@ export namespace Provider {
       const hasOAuthM2M = clientId && clientSecret
       const hasAzureAD = azureClientId && azureClientSecret && azureTenantId
       const hasPAT = Boolean(token)
+      // Check if Azure CLI is available for Azure Databricks workspaces
+      const isAzureDatabricks = host.includes("azuredatabricks.net")
 
-      if (!hasPAT && !hasOAuthM2M && !hasAzureAD) return { autoload: false }
+      if (!hasPAT && !hasOAuthM2M && !hasAzureAD && !isAzureDatabricks) return { autoload: false }
 
       // Databricks Foundation Model APIs use OpenAI-compatible endpoints
       // The base URL format is: https://<workspace-url>/serving-endpoints
@@ -529,6 +531,26 @@ export namespace Provider {
           }
         } catch (e) {
           log.error("Failed to fetch Azure AD token for Databricks", { error: e })
+        }
+      }
+
+      // For Azure Databricks, try Azure CLI as a fallback
+      if (!accessToken && isAzureDatabricks) {
+        try {
+          // Try to get token from Azure CLI
+          const proc = Bun.spawn(
+            ["az", "account", "get-access-token", "--resource", "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d", "-o", "json"],
+            { stdout: "pipe", stderr: "pipe" },
+          )
+          const output = await new Response(proc.stdout).text()
+          const exitCode = await proc.exited
+          if (exitCode === 0) {
+            const data = JSON.parse(output) as { accessToken: string }
+            accessToken = data.accessToken
+            log.info("Using Azure CLI token for Databricks authentication")
+          }
+        } catch (e) {
+          log.debug("Azure CLI not available for Databricks auth", { error: e })
         }
       }
 
@@ -608,74 +630,74 @@ export namespace Provider {
           limit: { context: 128000, output: 4096 },
           options: {},
         },
-        "databricks-gpt-5-mini": {
-          id: "databricks-gpt-5-mini",
-          name: "GPT-5 Mini (Databricks)",
-          family: "gpt-5",
+        "databricks-claude-3-7-sonnet": {
+          id: "databricks-claude-3-7-sonnet",
+          name: "Claude 3.7 Sonnet (Databricks)",
+          family: "claude-sonnet",
           attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-02-24",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 3, output: 15, cache_read: 0.3 },
+          limit: { context: 200000, output: 64000 },
+          options: {},
+        },
+        "databricks-claude-opus-4-1": {
+          id: "databricks-claude-opus-4-1",
+          name: "Claude Opus 4.1 (Databricks)",
+          family: "claude-opus",
+          attachment: true,
+          reasoning: true,
+          tool_call: true,
+          temperature: true,
+          release_date: "2025-04-16",
+          modalities: { input: ["text", "image"], output: ["text"] },
+          cost: { input: 15, output: 75, cache_read: 1.5 },
+          limit: { context: 200000, output: 32000 },
+          options: {},
+        },
+        "databricks-llama-4-maverick": {
+          id: "databricks-llama-4-maverick",
+          name: "Llama 4 Maverick (Databricks)",
+          family: "llama-4",
+          attachment: false,
           reasoning: false,
           tool_call: true,
           temperature: true,
-          release_date: "2025-07-18",
-          modalities: { input: ["text", "image"], output: ["text"] },
-          cost: { input: 0.15, output: 0.6, cache_read: 0.075 },
-          limit: { context: 128000, output: 16384 },
+          release_date: "2025-04-05",
+          modalities: { input: ["text"], output: ["text"] },
+          cost: { input: 0.2, output: 0.6 },
+          limit: { context: 1048576, output: 65536 },
           options: {},
         },
-        "databricks-gpt-5-nano": {
-          id: "databricks-gpt-5-nano",
-          name: "GPT-5 Nano (Databricks)",
-          family: "gpt-5",
-          attachment: true,
+        "databricks-meta-llama-3-1-405b-instruct": {
+          id: "databricks-meta-llama-3-1-405b-instruct",
+          name: "Meta Llama 3.1 405B Instruct (Databricks)",
+          family: "llama-3.1",
+          attachment: false,
           reasoning: false,
           tool_call: true,
           temperature: true,
-          release_date: "2025-07-18",
-          modalities: { input: ["text", "image"], output: ["text"] },
-          cost: { input: 0.075, output: 0.3, cache_read: 0.0375 },
-          limit: { context: 128000, output: 16384 },
+          release_date: "2024-07-23",
+          modalities: { input: ["text"], output: ["text"] },
+          cost: { input: 3, output: 3 },
+          limit: { context: 128000, output: 4096 },
           options: {},
         },
-        "databricks-gemini-2-5-flash": {
-          id: "databricks-gemini-2-5-flash",
-          name: "Gemini 2.5 Flash (Databricks)",
-          family: "gemini-2.5",
-          attachment: true,
-          reasoning: true,
+        "databricks-meta-llama-3-1-8b-instruct": {
+          id: "databricks-meta-llama-3-1-8b-instruct",
+          name: "Meta Llama 3.1 8B Instruct (Databricks)",
+          family: "llama-3.1",
+          attachment: false,
+          reasoning: false,
           tool_call: true,
           temperature: true,
-          release_date: "2025-04-17",
-          modalities: { input: ["text", "image", "audio", "video"], output: ["text"] },
-          cost: { input: 0.15, output: 0.6, cache_read: 0.0375 },
-          limit: { context: 1048576, output: 65536 },
-          options: {},
-        },
-        "databricks-gemini-3-flash": {
-          id: "databricks-gemini-3-flash",
-          name: "Gemini 3 Flash (Databricks)",
-          family: "gemini-3",
-          attachment: true,
-          reasoning: true,
-          tool_call: true,
-          temperature: true,
-          release_date: "2025-12-11",
-          modalities: { input: ["text", "image", "audio", "video"], output: ["text"] },
-          cost: { input: 0.1, output: 0.4, cache_read: 0.025 },
-          limit: { context: 1048576, output: 65536 },
-          options: {},
-        },
-        "databricks-gemini-3-pro": {
-          id: "databricks-gemini-3-pro",
-          name: "Gemini 3 Pro (Databricks)",
-          family: "gemini-3",
-          attachment: true,
-          reasoning: true,
-          tool_call: true,
-          temperature: true,
-          release_date: "2025-12-11",
-          modalities: { input: ["text", "image", "audio", "video"], output: ["text"] },
-          cost: { input: 1.25, output: 10, cache_read: 0.3125 },
-          limit: { context: 2097152, output: 65536 },
+          release_date: "2024-07-23",
+          modalities: { input: ["text"], output: ["text"] },
+          cost: { input: 0.1, output: 0.1 },
+          limit: { context: 128000, output: 4096 },
           options: {},
         },
       }
