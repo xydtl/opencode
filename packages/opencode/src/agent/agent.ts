@@ -5,6 +5,7 @@ import { generateObject, type ModelMessage } from "ai"
 import { SystemPrompt } from "../session/system"
 import { Instance } from "../project/instance"
 import { Truncate } from "../tool/truncation"
+import { Plan } from "../session/plan"
 
 import PROMPT_GENERATE from "./generate.txt"
 import PROMPT_COMPACTION from "./prompt/compaction.txt"
@@ -84,9 +85,26 @@ export namespace Agent {
           defaults,
           PermissionNext.fromConfig({
             question: "allow",
+            // Plan files are in global directory (outside project), so external_directory is checked first
+            external_directory: {
+              "*": "ask",
+              [Plan.DIR + "/*"]: "allow", // Allow access to global plan directory
+            },
+            // Edit uses relative paths (e.g., "../.local/share/opencode/plan/{sessionID}.md")
+            // Read uses absolute paths (e.g., "/home/user/.local/share/opencode/plan/{sessionID}.md")
+            // Pattern "*opencode/plan/*" matches both since * becomes .* in regex
             edit: {
-              "*": "deny",
-              ".opencode/plan/*.md": "allow",
+              "*": "deny", // Deny editing project files
+              "*opencode/plan/*": "deny", // Deny editing all plan files by default
+              "*opencode/plan/{sessionID}.md": "allow", // Allow editing only own plan file
+            },
+            read: {
+              "*": "allow",
+              "*.env": "deny",
+              "*.env.*": "deny",
+              "*.env.example": "allow",
+              "*opencode/plan/*": "deny", // Deny reading all plan files
+              "*opencode/plan/{sessionID}.md": "allow", // Allow reading only own plan file
             },
           }),
           user,

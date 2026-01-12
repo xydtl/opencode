@@ -63,6 +63,11 @@ import type {
   PermissionRespondErrors,
   PermissionRespondResponses,
   PermissionRuleset,
+  PlanReviewApproveErrors,
+  PlanReviewApproveResponses,
+  PlanReviewListResponses,
+  PlanReviewRejectErrors,
+  PlanReviewRejectResponses,
   ProjectCurrentResponses,
   ProjectListResponses,
   ProjectUpdateErrors,
@@ -1875,6 +1880,94 @@ export class Question extends HeyApiClient {
   }
 }
 
+export class PlanReview extends HeyApiClient {
+  /**
+   * List pending plan reviews
+   *
+   * Get all pending plan review requests across all sessions.
+   */
+  public list<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "directory" }] }])
+    return (options?.client ?? this.client).get<PlanReviewListResponses, unknown, ThrowOnError>({
+      url: "/plan-review",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Approve plan review
+   *
+   * Approve a plan and transition to build mode.
+   */
+  public approve<ThrowOnError extends boolean = false>(
+    parameters: {
+      requestID: string
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "requestID" },
+            { in: "query", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<PlanReviewApproveResponses, PlanReviewApproveErrors, ThrowOnError>({
+      url: "/plan-review/{requestID}/approve",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Reject plan review
+   *
+   * Reject a plan with optional feedback for revision.
+   */
+  public reject<ThrowOnError extends boolean = false>(
+    parameters: {
+      requestID: string
+      directory?: string
+      feedback?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "requestID" },
+            { in: "query", key: "directory" },
+            { in: "body", key: "feedback" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<PlanReviewRejectResponses, PlanReviewRejectErrors, ThrowOnError>({
+      url: "/plan-review/{requestID}/reject",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
 export class Command extends HeyApiClient {
   /**
    * List commands
@@ -3007,6 +3100,8 @@ export class OpencodeClient extends HeyApiClient {
   permission = new Permission({ client: this.client })
 
   question = new Question({ client: this.client })
+
+  planReview = new PlanReview({ client: this.client })
 
   command = new Command({ client: this.client })
 

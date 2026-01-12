@@ -43,7 +43,7 @@ test("build agent has correct default properties", async () => {
   })
 })
 
-test("plan agent denies edits except .opencode/plan/*", async () => {
+test("plan agent denies edits except own session plan file", async () => {
   await using tmp = await tmpdir()
   await Instance.provide({
     directory: tmp.path,
@@ -52,8 +52,16 @@ test("plan agent denies edits except .opencode/plan/*", async () => {
       expect(plan).toBeDefined()
       // Wildcard is denied
       expect(evalPerm(plan, "edit")).toBe("deny")
-      // But specific path is allowed
-      expect(PermissionNext.evaluate("edit", ".opencode/plan/foo.md", plan!.permission).action).toBe("allow")
+      // Other session's plan file is denied (session "other" trying to access session "test123" plan)
+      expect(
+        PermissionNext.evaluateWithSession("edit", "../.local/share/opencode/plan/test123.md", "other", plan!.permission)
+          .action,
+      ).toBe("deny")
+      // Own session's plan file is allowed
+      expect(
+        PermissionNext.evaluateWithSession("edit", "../.local/share/opencode/plan/test123.md", "test123", plan!.permission)
+          .action,
+      ).toBe("allow")
     },
   })
 })
