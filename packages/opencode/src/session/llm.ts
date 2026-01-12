@@ -20,6 +20,7 @@ import type { MessageV2 } from "./message-v2"
 import { Plugin } from "@/plugin"
 import { SystemPrompt } from "./system"
 import { Flag } from "@/flag/flag"
+import { TraceLogger } from "@/util/trace-logger"
 import { PermissionNext } from "@/permission/next"
 import { Auth } from "@/auth"
 
@@ -134,11 +135,41 @@ export namespace LLM {
 
     const tools = await resolveTools(input)
 
-    return streamText({
+    // Create trace entry if tracing is enabled
+    const traceEntry = TraceLogger.isEnabled()
+      ? TraceLogger.createTraceEntry({
+          sessionID: input.sessionID,
+          providerID: input.model.providerID,
+          modelID: input.model.id,
+          agent: input.agent.name,
+          system: system,
+          messages: input.messages,
+          tools: tools,
+          parameters: {
+            temperature: params.temperature,
+            topP: params.topP,
+            topK: params.topK,
+            maxOutputTokens: maxOutputTokens,
+            options: params.options,
+          },
+        })
+      : undefined
+
+    const startTime = Date.now()
+
+    const streamResult = streamText({
       onError(error) {
         l.error("stream error", {
           error,
         })
+        // Log trace with error if tracing is enabled
+        if (traceEntry) {
+          TraceLogger.updateTraceWithResponse(traceEntry, {
+            error: error instanceof Error ? error : new Error(String(error)),
+            duration: Date.now() - startTime,
+          })
+          TraceLogger.logTrace(traceEntry)
+        }
       },
       async experimental_repairToolCall(failed) {
         const lower = failed.toolCall.toolName.toLowerCase()
@@ -221,6 +252,110 @@ export namespace LLM {
       }),
       experimental_telemetry: { isEnabled: cfg.experimental?.openTelemetry },
     })
+
+    // Wrap the result to capture trace data if tracing is enabled
+    if (traceEntry) {
+      const originalFullStream = streamResult.fullStream
+
+      // Collect response data as stream progresses
+      const responseData: {
+        text: string
+        toolCalls: Array<{ id: string; name: string; input: any }>
+        reasoning: string[]
+        finishReason?: string
+        usage?: any
+      } = {
+        text: "",
+        toolCalls: [],
+        reasoning: [],
+      }
+
+      let currentReasoning = ""
+
+      // Wrap fullStream to collect data
+      const wrappedStream = (async function* () {
+        try {
+          for await (const chunk of originalFullStream) {
+            // Collect response data based on chunk type
+            if ("type" in chunk) {
+              switch (chunk.type) {
+                case "text-delta":
+                  if ("text" in chunk && chunk.text && typeof chunk.text === "string") {
+                    responseData.text += chunk.text
+                  }
+                  break
+                case "reasoning-start":
+                  currentReasoning = ""
+                  break
+                case "reasoning-delta":
+                  if ("text" in chunk && chunk.text && typeof chunk.text === "string") {
+                    currentReasoning += chunk.text
+                  }
+                  break
+                case "reasoning-end":
+                  if (currentReasoning) {
+                    responseData.reasoning.push(currentReasoning)
+                    currentReasoning = ""
+                  }
+                  break
+                case "tool-call":
+                  if ("toolCallId" in chunk && "toolName" in chunk && "input" in chunk) {
+                    responseData.toolCalls.push({
+                      id: chunk.toolCallId as string,
+                      name: chunk.toolName as string,
+                      input: chunk.input,
+                    })
+                  }
+                  break
+                case "finish-step":
+                  if ("finishReason" in chunk) {
+                    responseData.finishReason = chunk.finishReason as string
+                  }
+                  if ("usage" in chunk) {
+                    responseData.usage = chunk.usage
+                  }
+                  // Log trace when stream finishes
+                  TraceLogger.updateTraceWithResponse(traceEntry, {
+                    finishReason: responseData.finishReason,
+                    usage: responseData.usage,
+                    content: {
+                      text: responseData.text ? [responseData.text] : undefined,
+                      toolCalls: responseData.toolCalls.length > 0 ? responseData.toolCalls : undefined,
+                      reasoning: responseData.reasoning.length > 0 ? responseData.reasoning : undefined,
+                    },
+                    duration: Date.now() - startTime,
+                  })
+                  await TraceLogger.logTrace(traceEntry)
+                  break
+              }
+            }
+            yield chunk
+          }
+        } catch (error) {
+          // Log trace with error
+          if (error instanceof Error) {
+            TraceLogger.updateTraceWithResponse(traceEntry, {
+              error,
+              duration: Date.now() - startTime,
+            })
+            await TraceLogger.logTrace(traceEntry)
+          }
+          throw error
+        }
+      })()
+
+      // Create a proxy to wrap the stream result with our traced fullStream
+      return new Proxy(streamResult, {
+        get(target, prop) {
+          if (prop === "fullStream") {
+            return wrappedStream
+          }
+          return Reflect.get(target, prop)
+        },
+      })
+    }
+
+    return streamResult
   }
 
   async function resolveTools(input: Pick<StreamInput, "tools" | "agent" | "user">) {

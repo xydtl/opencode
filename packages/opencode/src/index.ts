@@ -27,6 +27,7 @@ import { EOL } from "os"
 import { WebCommand } from "./cli/cmd/web"
 import { PrCommand } from "./cli/cmd/pr"
 import { SessionCommand } from "./cli/cmd/session"
+import { TraceLogger } from "./util/trace-logger"
 
 process.on("unhandledRejection", (e) => {
   Log.Default.error("rejection", {
@@ -57,6 +58,10 @@ const cli = yargs(hideBin(process.argv))
     type: "string",
     choices: ["DEBUG", "INFO", "WARN", "ERROR"],
   })
+  .option("trace-dir", {
+    describe: "directory to save request-response trace logs (also configurable via OPENCODE_TRACE_DIR env variable)",
+    type: "string",
+  })
   .middleware(async (opts) => {
     await Log.init({
       print: process.argv.includes("--print-logs"),
@@ -70,6 +75,9 @@ const cli = yargs(hideBin(process.argv))
 
     process.env.AGENT = "1"
     process.env.OPENCODE = "1"
+
+    // Initialize trace logger from CLI option or environment variable
+    TraceLogger.init(opts.traceDir as string | undefined)
 
     Log.Default.info("opencode", {
       version: Installation.VERSION,
