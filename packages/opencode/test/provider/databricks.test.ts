@@ -338,6 +338,56 @@ test("Databricks: sets User-Agent header", async () => {
   })
 })
 
+test("Databricks: sets x-databricks-disable-beta-headers header", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("DATABRICKS_HOST", "https://my-workspace.cloud.databricks.com")
+      Env.set("DATABRICKS_TOKEN", "test-token")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      expect(providers["databricks"]).toBeDefined()
+      expect(providers["databricks"].options.headers["x-databricks-disable-beta-headers"]).toBe("true")
+    },
+  })
+})
+
+test("Databricks: sets includeUsage to false", async () => {
+  await using tmp = await tmpdir({
+    init: async (dir) => {
+      await Bun.write(
+        path.join(dir, "opencode.json"),
+        JSON.stringify({
+          $schema: "https://opencode.ai/config.json",
+        }),
+      )
+    },
+  })
+  await Instance.provide({
+    directory: tmp.path,
+    init: async () => {
+      Env.set("DATABRICKS_HOST", "https://my-workspace.cloud.databricks.com")
+      Env.set("DATABRICKS_TOKEN", "test-token")
+    },
+    fn: async () => {
+      const providers = await Provider.list()
+      expect(providers["databricks"]).toBeDefined()
+      expect(providers["databricks"].options.includeUsage).toBe(false)
+    },
+  })
+})
+
 // OAuth M2M tests - note: these test the config parsing, not actual token fetching
 // since we'd need to mock the OAuth endpoint
 
