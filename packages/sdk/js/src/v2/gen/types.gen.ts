@@ -386,6 +386,14 @@ export type PatchPart = {
   files: Array<string>
 }
 
+export type PlanPatchPart = {
+  id: string
+  sessionID: string
+  messageID: string
+  type: "plan-patch"
+  beforeContent: string | null
+}
+
 export type AgentPart = {
   id: string
   sessionID: string
@@ -438,6 +446,7 @@ export type Part =
   | StepFinishPart
   | SnapshotPart
   | PatchPart
+  | PlanPatchPart
   | AgentPart
   | RetryPart
   | CompactionPart
@@ -456,35 +465,6 @@ export type EventMessagePartRemoved = {
     sessionID: string
     messageID: string
     partID: string
-  }
-}
-
-export type PermissionRequest = {
-  id: string
-  sessionID: string
-  permission: string
-  patterns: Array<string>
-  metadata: {
-    [key: string]: unknown
-  }
-  always: Array<string>
-  tool?: {
-    messageID: string
-    callID: string
-  }
-}
-
-export type EventPermissionAsked = {
-  type: "permission.asked"
-  properties: PermissionRequest
-}
-
-export type EventPermissionReplied = {
-  type: "permission.replied"
-  properties: {
-    sessionID: string
-    requestID: string
-    reply: "once" | "always" | "reject"
   }
 }
 
@@ -519,6 +499,35 @@ export type EventPlanStatusChanged = {
     planID: string
     sessionID: string
     status: "draft" | "pending_review" | "approved" | "rejected"
+  }
+}
+
+export type PermissionRequest = {
+  id: string
+  sessionID: string
+  permission: string
+  patterns: Array<string>
+  metadata: {
+    [key: string]: unknown
+  }
+  always: Array<string>
+  tool?: {
+    messageID: string
+    callID: string
+  }
+}
+
+export type EventPermissionAsked = {
+  type: "permission.asked"
+  properties: PermissionRequest
+}
+
+export type EventPermissionReplied = {
+  type: "permission.replied"
+  properties: {
+    sessionID: string
+    requestID: string
+    reply: "once" | "always" | "reject"
   }
 }
 
@@ -799,6 +808,7 @@ export type Session = {
     partID?: string
     snapshot?: string
     diff?: string
+    planContent?: string
   }
 }
 
@@ -918,11 +928,11 @@ export type Event =
   | EventMessageRemoved
   | EventMessagePartUpdated
   | EventMessagePartRemoved
-  | EventPermissionAsked
-  | EventPermissionReplied
   | EventPlanCreated
   | EventPlanUpdated
   | EventPlanStatusChanged
+  | EventPermissionAsked
+  | EventPermissionReplied
   | EventSessionStatus
   | EventSessionIdle
   | EventQuestionAsked
@@ -3778,6 +3788,35 @@ export type QuestionRejectResponses = {
 }
 
 export type QuestionRejectResponse = QuestionRejectResponses[keyof QuestionRejectResponses]
+
+export type PlanReviewContentData = {
+  body?: never
+  path: {
+    requestID: string
+  }
+  query?: {
+    directory?: string
+  }
+  url: "/plan-review/{requestID}/content"
+}
+
+export type PlanReviewContentErrors = {
+  /**
+   * Not found
+   */
+  404: NotFoundError
+}
+
+export type PlanReviewContentError = PlanReviewContentErrors[keyof PlanReviewContentErrors]
+
+export type PlanReviewContentResponses = {
+  /**
+   * Plan file content
+   */
+  200: string | null
+}
+
+export type PlanReviewContentResponse = PlanReviewContentResponses[keyof PlanReviewContentResponses]
 
 export type PlanReviewListData = {
   body?: never

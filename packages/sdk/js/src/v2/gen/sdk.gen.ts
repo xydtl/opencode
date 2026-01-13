@@ -65,6 +65,8 @@ import type {
   PermissionRuleset,
   PlanReviewApproveErrors,
   PlanReviewApproveResponses,
+  PlanReviewContentErrors,
+  PlanReviewContentResponses,
   PlanReviewListResponses,
   PlanReviewRejectErrors,
   PlanReviewRejectResponses,
@@ -1881,6 +1883,36 @@ export class Question extends HeyApiClient {
 }
 
 export class PlanReview extends HeyApiClient {
+  /**
+   * Get plan content
+   *
+   * Get the content of a plan file for a pending review request.
+   */
+  public content<ThrowOnError extends boolean = false>(
+    parameters: {
+      requestID: string
+      directory?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "requestID" },
+            { in: "query", key: "directory" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<PlanReviewContentResponses, PlanReviewContentErrors, ThrowOnError>({
+      url: "/plan-review/{requestID}/content",
+      ...options,
+      ...params,
+    })
+  }
+
   /**
    * List pending plan reviews
    *

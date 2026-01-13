@@ -2,10 +2,45 @@ import { Hono } from "hono"
 import { describeRoute, validator } from "hono-openapi"
 import { resolver } from "hono-openapi"
 import { PlanReview } from "../session/plan-review"
+import { Plan } from "../session/plan"
 import z from "zod"
 import { errors } from "./error"
 
 export const PlanReviewRoute = new Hono()
+  .get(
+    "/:requestID/content",
+    describeRoute({
+      summary: "Get plan content",
+      description: "Get the content of a plan file for a pending review request.",
+      operationId: "plan_review.content",
+      responses: {
+        200: {
+          description: "Plan file content",
+          content: {
+            "application/json": {
+              schema: resolver(z.string().nullable()),
+            },
+          },
+        },
+        ...errors(404),
+      },
+    }),
+    validator(
+      "param",
+      z.object({
+        requestID: z.string(),
+      }),
+    ),
+    async (c) => {
+      const params = c.req.valid("param")
+      const request = await PlanReview.getPending(params.requestID)
+      if (!request) {
+        return c.json(null, 404)
+      }
+      const content = await Plan.readContent(request.sessionID)
+      return c.json(content)
+    },
+  )
   .get(
     "/",
     describeRoute({
