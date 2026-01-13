@@ -377,6 +377,7 @@ export namespace SessionPrompt {
         )
         let executionError: Error | undefined
         const taskAgent = await Agent.get(task.agent)
+        const toolLogger = Log.create({ service: "tool" })
         const taskCtx: Tool.Context = {
           agent: task.agent,
           messageID: assistantMessage.id,
@@ -400,6 +401,9 @@ export namespace SessionPrompt {
               sessionID: sessionID,
               ruleset: PermissionNext.merge(taskAgent.permission, session.permission ?? []),
             })
+          },
+          log(level, message, extra) {
+            toolLogger[level](message, extra)
           },
         }
         const result = await taskTool.execute(taskArgs, taskCtx).catch((error) => {
@@ -648,6 +652,7 @@ export namespace SessionPrompt {
   }) {
     using _ = log.time("resolveTools")
     const tools: Record<string, AITool> = {}
+    const toolLogger = Log.create({ service: "tool" })
 
     const context = (args: any, options: ToolCallOptions): Tool.Context => ({
       sessionID: input.session.id,
@@ -680,6 +685,9 @@ export namespace SessionPrompt {
           tool: { messageID: input.processor.message.id, callID: options.toolCallId },
           ruleset: PermissionNext.merge(input.agent.permission, input.session.permission ?? []),
         })
+      },
+      log(level, message, extra) {
+        toolLogger[level](message, extra)
       },
     })
 
@@ -908,6 +916,7 @@ export namespace SessionPrompt {
             return pieces
           }
           const url = new URL(part.url)
+          const toolLogger = Log.create({ service: "tool" })
           switch (url.protocol) {
             case "data:":
               if (part.mime === "text/plain") {
@@ -1007,6 +1016,9 @@ export namespace SessionPrompt {
                       extra: { bypassCwdCheck: true, model },
                       metadata: async () => {},
                       ask: async () => {},
+                      log(level, message, extra) {
+                        toolLogger[level](message, extra)
+                      },
                     }
                     const result = await t.execute(args, readCtx)
                     pieces.push({
@@ -1068,6 +1080,9 @@ export namespace SessionPrompt {
                   extra: { bypassCwdCheck: true },
                   metadata: async () => {},
                   ask: async () => {},
+                  log(level, message, extra) {
+                    toolLogger[level](message, extra)
+                  },
                 }
                 const result = await ListTool.init().then((t) => t.execute(args, listCtx))
                 return [
