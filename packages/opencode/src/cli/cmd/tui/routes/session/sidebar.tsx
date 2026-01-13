@@ -7,7 +7,6 @@ import path from "path"
 import type { AssistantMessage } from "@opencode-ai/sdk/v2"
 import { Global } from "@/global"
 import { Installation } from "@/installation"
-import { useKeybind } from "../../context/keybind"
 import { useDirectory } from "../../context/directory"
 import { useKV } from "../../context/kv"
 import { TodoItem } from "../../component/todo-item"
@@ -51,13 +50,23 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
   const context = createMemo(() => {
     const last = messages().findLast((x) => x.role === "assistant" && x.tokens.output > 0) as AssistantMessage
     if (!last) return
-    const total =
-      last.tokens.input + last.tokens.output + last.tokens.reasoning + last.tokens.cache.read + last.tokens.cache.write
+    const total = last.tokens.input + last.tokens.output
     const model = sync.data.provider.find((x) => x.id === last.providerID)?.models[last.modelID]
+    const limit = model?.limit.context ?? 0
     return {
       tokens: total.toLocaleString(),
-      percentage: model?.limit.context ? Math.round((total / model.limit.context) * 100) : null,
+      percentage: limit ? Math.round((total / limit) * 100) : null,
+      limit: limit ? (limit >= 1000000 ? `${(limit / 1000000).toFixed(1)}M` : `${Math.round(limit / 1000)}k`) : null,
     }
+  })
+
+  const sessionTokens = createMemo(() => {
+    const total = messages().reduce((sum, msg) => {
+      if (msg.role !== "assistant") return sum
+      const assistant = msg as AssistantMessage
+      return sum + assistant.tokens.input + assistant.tokens.output
+    }, 0)
+    return total.toLocaleString()
   })
 
   const directory = useDirectory()
@@ -94,7 +103,15 @@ export function Sidebar(props: { sessionID: string; overlay?: boolean }) {
                 <b>Context</b>
               </text>
               <text fg={theme.textMuted}>{context()?.tokens ?? 0} tokens</text>
-              <text fg={theme.textMuted}>{context()?.percentage ?? 0}% used</text>
+              <text fg={theme.textMuted}>
+                {context()?.percentage ?? 0}% used{context()?.limit ? ` of ${context()!.limit}` : ""}
+              </text>
+            </box>
+            <box>
+              <text fg={theme.text}>
+                <b>Session</b>
+              </text>
+              <text fg={theme.textMuted}>{sessionTokens()} total tokens</text>
               <text fg={theme.textMuted}>{cost()} spent</text>
             </box>
             <Show when={mcpEntries().length > 0}>
