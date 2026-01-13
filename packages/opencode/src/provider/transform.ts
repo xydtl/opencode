@@ -460,7 +460,7 @@ export namespace ProviderTransform {
   ): Record<string, any> {
     const result: Record<string, any> = {}
 
-    if (model.api.npm === "@openrouter/ai-sdk-provider") {
+    if (model.api.npm === "@openrouter/ai-sdk-provider" || model.api.npm === "@llmgateway/ai-sdk-provider") {
       result["usage"] = {
         include: true,
       }
@@ -532,7 +532,7 @@ export namespace ProviderTransform {
       }
       return { thinkingConfig: { thinkingBudget: 0 } }
     }
-    if (model.providerID === "openrouter") {
+    if (model.providerID === "openrouter" || model.providerID === "llmgateway") {
       if (model.api.id.includes("google")) {
         return { reasoning: { enabled: false } }
       }
@@ -569,6 +569,10 @@ export namespace ProviderTransform {
       case "@openrouter/ai-sdk-provider":
         return {
           ["openrouter" as string]: options,
+        }
+      case "@llmgateway/ai-sdk-provider":
+        return {
+          ["llmgateway" as string]: options,
         }
       default:
         return {
