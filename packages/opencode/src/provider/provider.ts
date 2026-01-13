@@ -443,10 +443,11 @@ export namespace Provider {
       const providerConfig = config.provider?.["databricks"]
       const auth = await Auth.get("databricks")
 
-      // Host resolution: 1) config file, 2) env var
+      // Host resolution: 1) stored auth, 2) config file, 3) env var
+      const authHost = auth?.type === "api" ? auth.host : undefined
       const configHost = providerConfig?.options?.baseURL ?? providerConfig?.options?.host
       const envHost = Env.get("DATABRICKS_HOST")
-      const host = configHost ?? envHost
+      const host = authHost ?? configHost ?? envHost
 
       if (!host) return { autoload: false }
 
@@ -765,13 +766,17 @@ export namespace Provider {
       return {
         autoload: true,
         async getModel(sdk: any, modelID: string, _options?: Record<string, any>) {
-          return sdk.chat(modelID)
+          return sdk.languageModel(modelID)
         },
         options: {
           baseURL,
           apiKey: accessToken,
+          // Disable stream_options to prevent "unknown field" errors with Databricks OSS models
+          includeUsage: false,
           headers: {
             "User-Agent": "opencode",
+            // Prevent Claude beta headers from breaking Databricks Model Serving
+            "x-databricks-disable-beta-headers": "true",
           },
         },
       }
