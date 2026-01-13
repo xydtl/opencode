@@ -119,6 +119,7 @@ export function Session() {
       .toSorted((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   })
   const messages = createMemo(() => sync.data.message[route.sessionID] ?? [])
+  const paging = createMemo(() => sync.data.message_page[route.sessionID])
   const permissions = createMemo(() => {
     if (session()?.parentID) return []
     return children().flatMap((x) => sync.data.permission[x.id] ?? [])
@@ -127,6 +128,34 @@ export function Session() {
     if (session()?.parentID) return []
     return children().flatMap((x) => sync.data.question[x.id] ?? [])
   })
+
+  const LOAD_MORE_THRESHOLD = 5
+
+  const loadOlder = () => {
+    const page = paging()
+    if (!page?.hasOlder || page.loading || !scroll) return
+    if (scroll.y > LOAD_MORE_THRESHOLD) return
+
+    const height = scroll.scrollHeight
+    const y = scroll.y
+    sync.session.loadOlder(route.sessionID).then(() => {
+      queueMicrotask(() => {
+        requestAnimationFrame(() => {
+          const delta = scroll.scrollHeight - height
+          if (delta > 0) scroll.scrollTo(y + delta)
+        })
+      })
+    })
+  }
+
+  const loadNewer = () => {
+    const page = paging()
+    if (!page?.hasNewer || page.loading || !scroll) return
+    const bottomDistance = scroll.scrollHeight - scroll.y - scroll.height
+    if (bottomDistance > LOAD_MORE_THRESHOLD) return
+
+    sync.session.loadNewer(route.sessionID)
+  }
 
   const pending = createMemo(() => {
     return messages().findLast((x) => x.role === "assistant" && !x.time.completed)?.id
@@ -910,6 +939,19 @@ export function Session() {
             </Show>
             <scrollbox
               ref={(r) => (scroll = r)}
+              onMouseScroll={() => {
+                loadOlder()
+                loadNewer()
+              }}
+              onKeyDown={(e) => {
+                if (["up", "pageup", "home"].includes(e.name)) {
+                  setTimeout(loadOlder, 0)
+                }
+                if (["down", "pagedown", "end"].includes(e.name)) {
+                  setTimeout(loadNewer, 0)
+                }
+              }}
+              viewportCulling={true}
               viewportOptions={{
                 paddingRight: showScrollbar() ? 1 : 0,
               }}
@@ -926,6 +968,22 @@ export function Session() {
               flexGrow={1}
               scrollAcceleration={scrollAcceleration()}
             >
+              <Show when={paging()?.loading && paging()?.loadingDirection === "older"}>
+                <box flexShrink={0} paddingLeft={1}>
+                  <text fg={theme.textMuted}>Loading older messages...</text>
+                </box>
+              </Show>
+              <Show when={paging()?.hasOlder && !paging()?.loading}>
+                <box flexShrink={0} paddingLeft={1}>
+                  <text fg={theme.textMuted}>(scroll up for more)</text>
+                </box>
+              </Show>
+              <Show when={paging()?.error}>
+                <box flexShrink={0} paddingLeft={1}>
+                  <text fg={theme.error}>Failed to load: {paging()?.error}</text>
+                  <text fg={theme.textMuted}> (scroll to retry)</text>
+                </box>
+              </Show>
               <For each={messages()}>
                 {(message, index) => (
                   <Switch>
@@ -1021,6 +1079,16 @@ export function Session() {
                   </Switch>
                 )}
               </For>
+              <Show when={paging()?.loading && paging()?.loadingDirection === "newer"}>
+                <box flexShrink={0} paddingLeft={1}>
+                  <text fg={theme.textMuted}>Loading newer messages...</text>
+                </box>
+              </Show>
+              <Show when={paging()?.hasNewer && !paging()?.loading}>
+                <box flexShrink={0} paddingLeft={1}>
+                  <text fg={theme.textMuted}>(scroll down for more)</text>
+                </box>
+              </Show>
             </scrollbox>
             <box flexShrink={0}>
               <Show when={permissions().length > 0}>

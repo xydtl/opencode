@@ -55,6 +55,7 @@ import { QuestionRoute } from "./question"
 import { Installation } from "@/installation"
 import { MDNS } from "./mdns"
 import { Worktree } from "../worktree"
+import { Identifier } from "../id/id"
 
 // @ts-ignore This global is needed to prevent ai-sdk from logging warnings to stdout https://github.com/vercel/ai/blob/2dc67e0ef538307f21368db32d5a12345d98831b/packages/ai/src/logger/log-warnings.ts#L85
 globalThis.AI_SDK_LOG_WARNINGS = false
@@ -1250,16 +1251,60 @@ export namespace Server {
           validator(
             "query",
             z.object({
-              limit: z.coerce.number().optional(),
+              limit: z.coerce.number().int().min(1).max(100).optional(),
+              before: Identifier.schema("message").optional(),
+              after: Identifier.schema("message").optional(),
             }),
           ),
           async (c) => {
             const query = c.req.valid("query")
-            const messages = await Session.messages({
-              sessionID: c.req.valid("param").sessionID,
-              limit: query.limit,
+            if (query.before && query.after) {
+              return c.json({ error: "Cannot specify both 'before' and 'after'" }, 400)
+            }
+            const limit = query.limit ?? 100
+            const sessionID = c.req.valid("param").sessionID
+
+            if (query.after) {
+              const page = await Session.messages({
+                sessionID,
+                limit: limit + 1,
+                after: query.after,
+              })
+
+              if (page.length > limit) {
+                const messages = page.slice(0, -1)
+                const last = messages.at(-1)
+                if (last) {
+                  const url = new URL(c.req.url)
+                  url.searchParams.set("limit", limit.toString())
+                  url.searchParams.set("after", last.info.id)
+                  c.header("Link", `<${url.toString()}>; rel="next"`)
+                }
+                return c.json(messages)
+              }
+
+              return c.json(page)
+            }
+
+            const page = await Session.messages({
+              sessionID,
+              limit: limit + 1,
+              before: query.before,
             })
-            return c.json(messages)
+
+            if (page.length > limit) {
+              const messages = page.slice(1)
+              const first = messages.at(0)
+              if (first) {
+                const url = new URL(c.req.url)
+                url.searchParams.set("limit", limit.toString())
+                url.searchParams.set("before", first.info.id)
+                c.header("Link", `<${url.toString()}>; rel="prev"`)
+              }
+              return c.json(messages)
+            }
+
+            return c.json(page)
           },
         )
         .get(

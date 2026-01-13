@@ -1,4 +1,5 @@
 import { Slug } from "@opencode-ai/util/slug"
+import { Binary } from "@opencode-ai/util/binary"
 import path from "path"
 import { BusEvent } from "@/bus/bus-event"
 import { Bus } from "@/bus"
@@ -9,7 +10,6 @@ import { Config } from "../config/config"
 import { Flag } from "../flag/flag"
 import { Identifier } from "../id/id"
 import { Installation } from "../installation"
-
 import { Storage } from "../storage/storage"
 import { Log } from "../util/log"
 import { MessageV2 } from "./message-v2"
@@ -18,7 +18,6 @@ import { SessionPrompt } from "./prompt"
 import { fn } from "@/util/fn"
 import { Command } from "../command"
 import { Snapshot } from "@/snapshot"
-
 import type { Provider } from "@/provider/provider"
 import { PermissionNext } from "@/permission/next"
 import { Global } from "@/global"
@@ -293,13 +292,89 @@ export namespace Session {
     z.object({
       sessionID: Identifier.schema("session"),
       limit: z.number().optional(),
+      before: Identifier.schema("message").optional(),
+      after: Identifier.schema("message").optional(),
     }),
     async (input) => {
-      const result = [] as MessageV2.WithParts[]
-      for await (const msg of MessageV2.stream(input.sessionID)) {
-        if (input.limit && result.length >= input.limit) break
-        result.push(msg)
+      const list = await Storage.list(["message", input.sessionID])
+      const ids = list.map((x) => x[2]).filter((x): x is string => typeof x === "string")
+
+      if (input.before && input.after) {
+        throw new Error("Cannot specify both 'before' and 'after' cursors")
       }
+
+      if (input.after) {
+        const cursorIndex = Binary.lowerBound(ids, input.after)
+        if (ids[cursorIndex] !== input.after) {
+          log.warn("pagination: cursor not found in session", { cursor: input.after, sessionID: input.sessionID })
+        }
+        const start = ids[cursorIndex] === input.after ? cursorIndex + 1 : cursorIndex
+
+        const targetIds = [] as string[]
+        for (let i = start; i < ids.length; i++) {
+          if (input.limit !== undefined && targetIds.length >= input.limit) break
+          targetIds.push(ids[i])
+        }
+
+        const results = await Promise.allSettled(
+          targetIds.map((id) => MessageV2.get({ sessionID: input.sessionID, messageID: id })),
+        )
+        const result = results
+          .filter((r): r is PromiseFulfilledResult<MessageV2.WithParts> => r.status === "fulfilled")
+          .map((r) => r.value)
+
+        const failed = results.filter((r) => r.status === "rejected")
+        if (failed.length > 0) {
+          log.warn("pagination: skipped failed message fetches", {
+            count: failed.length,
+            sessionID: input.sessionID,
+            reasons: failed.map((r) => (r as PromiseRejectedResult).reason?.message ?? "unknown"),
+          })
+        }
+
+        if (result.length === 0 && targetIds.length > 0) {
+          throw new Error(
+            `Failed to fetch ${targetIds.length} messages for session ${input.sessionID} (${result.length} succeeded)`,
+          )
+        }
+
+        return result
+      }
+
+      const cursorIndex = input.before ? Binary.lowerBound(ids, input.before) : -1
+      if (input.before && ids[cursorIndex] !== input.before) {
+        log.warn("pagination: cursor not found in session", { cursor: input.before, sessionID: input.sessionID })
+      }
+      const start = input.before ? cursorIndex - 1 : ids.length - 1
+
+      const targetIds = [] as string[]
+      for (let i = start; i >= 0; i--) {
+        if (input.limit !== undefined && targetIds.length >= input.limit) break
+        targetIds.push(ids[i])
+      }
+
+      const results = await Promise.allSettled(
+        targetIds.map((id) => MessageV2.get({ sessionID: input.sessionID, messageID: id })),
+      )
+      const result = results
+        .filter((r): r is PromiseFulfilledResult<MessageV2.WithParts> => r.status === "fulfilled")
+        .map((r) => r.value)
+
+      const failed = results.filter((r) => r.status === "rejected")
+      if (failed.length > 0) {
+        log.warn("pagination: skipped failed message fetches", {
+          count: failed.length,
+          sessionID: input.sessionID,
+          reasons: failed.map((r) => (r as PromiseRejectedResult).reason?.message ?? "unknown"),
+        })
+      }
+
+      if (result.length === 0 && targetIds.length > 0) {
+        throw new Error(
+          `Failed to fetch ${targetIds.length} messages for session ${input.sessionID} (${result.length} succeeded)`,
+        )
+      }
+
       result.reverse()
       return result
     },
