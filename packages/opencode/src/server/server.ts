@@ -1855,14 +1855,19 @@ export namespace Server {
             "json",
             z.object({
               method: z.number().meta({ description: "Auth method index" }),
+              inputs: z
+                .record(z.string(), z.string())
+                .optional()
+                .meta({ description: "Prompt inputs collected from the user" }),
             }),
           ),
           async (c) => {
             const providerID = c.req.valid("param").providerID
-            const { method } = c.req.valid("json")
+            const body = c.req.valid("json")
             const result = await ProviderAuth.authorize({
               providerID,
-              method,
+              method: body.method,
+              inputs: body.inputs,
             })
             return c.json(result)
           },
@@ -1878,7 +1883,11 @@ export namespace Server {
                 description: "OAuth callback processed successfully",
                 content: {
                   "application/json": {
-                    schema: resolver(z.boolean()),
+                    schema: resolver(
+                      z.object({
+                        provider: z.string().optional(),
+                      }),
+                    ),
                   },
                 },
               },
@@ -1901,12 +1910,12 @@ export namespace Server {
           async (c) => {
             const providerID = c.req.valid("param").providerID
             const { method, code } = c.req.valid("json")
-            await ProviderAuth.callback({
+            const result = await ProviderAuth.callback({
               providerID,
               method,
               code,
             })
-            return c.json(true)
+            return c.json(result ?? {})
           },
         )
         .get(
