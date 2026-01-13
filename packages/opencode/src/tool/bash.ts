@@ -174,8 +174,13 @@ export const BashTool = Tool.define("bash", async () => {
         },
       })
 
-      const append = (chunk: Buffer) => {
-        output += chunk.toString()
+      const METADATA_INTERVAL_MS = 200
+      let metadataTimer: ReturnType<typeof setTimeout> | undefined
+      let pendingMetadata = false
+
+      const flushMetadata = () => {
+        if (!pendingMetadata) return
+        pendingMetadata = false
         ctx.metadata({
           metadata: {
             // truncate the metadata to avoid GIANT blobs of data (has nothing to do w/ what agent can access)
@@ -183,6 +188,21 @@ export const BashTool = Tool.define("bash", async () => {
             description: params.description,
           },
         })
+      }
+
+      const scheduleMetadata = () => {
+        if (metadataTimer) return
+        metadataTimer = setTimeout(() => {
+          metadataTimer = undefined
+          flushMetadata()
+          if (pendingMetadata) scheduleMetadata()
+        }, METADATA_INTERVAL_MS)
+      }
+
+      const append = (chunk: Buffer) => {
+        output += chunk.toString()
+        pendingMetadata = true
+        scheduleMetadata()
       }
 
       proc.stdout?.on("data", append)
@@ -223,12 +243,18 @@ export const BashTool = Tool.define("bash", async () => {
           resolve()
         })
 
-        proc.once("error", (error) => {
-          exited = true
-          cleanup()
-          reject(error)
-        })
+      proc.once("error", (error) => {
+        exited = true
+        cleanup()
+        reject(error)
       })
+    })
+
+      if (metadataTimer) {
+        clearTimeout(metadataTimer)
+        metadataTimer = undefined
+      }
+      flushMetadata()
 
       const resultMetadata: string[] = []
 
