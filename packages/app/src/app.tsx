@@ -24,7 +24,7 @@ import { Logo } from "@opencode-ai/ui/logo"
 import Layout from "@/pages/layout"
 import DirectoryLayout from "@/pages/directory-layout"
 import { ErrorPage } from "./pages/error"
-import { iife } from "@opencode-ai/util/iife"
+
 import { Suspense } from "solid-js"
 
 const Home = lazy(() => import("@/pages/home"))
@@ -33,8 +33,30 @@ const Loading = () => <div class="size-full flex items-center justify-center tex
 
 declare global {
   interface Window {
-    __OPENCODE__?: { updaterEnabled?: boolean; serverPassword?: string }
+    __OPENCODE__?: {
+      updaterEnabled?: boolean
+      serverPassword?: string
+      port?: number
+      serverReady?: boolean
+      serverUrl?: string
+    }
   }
+}
+
+function getDefaultServerUrl(override?: string) {
+  if (override) return override
+  if (location.hostname.includes("opencode.ai")) return "http://localhost:4096"
+  if (window.__OPENCODE__?.serverUrl) return window.__OPENCODE__.serverUrl
+  if (window.__OPENCODE__?.port) return `http://127.0.0.1:${window.__OPENCODE__.port}`
+  if (import.meta.env.DEV)
+    return `http://${import.meta.env.VITE_OPENCODE_SERVER_HOST ?? "localhost"}:${import.meta.env.VITE_OPENCODE_SERVER_PORT ?? "4096"}`
+
+  // For remote access (e.g., mobile via Tailscale), use same hostname on port 4096
+  if (location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+    return `${location.protocol}//${location.hostname}:4096`
+  }
+
+  return window.location.origin
 }
 
 export function AppBaseProviders(props: ParentProps) {
@@ -66,17 +88,8 @@ function ServerKey(props: ParentProps) {
 }
 
 export function AppInterface(props: { defaultUrl?: string }) {
-  const defaultServerUrl = () => {
-    if (props.defaultUrl) return props.defaultUrl
-    if (location.hostname.includes("opencode.ai")) return "http://localhost:4096"
-    if (import.meta.env.DEV)
-      return `http://${import.meta.env.VITE_OPENCODE_SERVER_HOST ?? "localhost"}:${import.meta.env.VITE_OPENCODE_SERVER_PORT ?? "4096"}`
-
-    return window.location.origin
-  }
-
   return (
-    <ServerProvider defaultUrl={defaultServerUrl()}>
+    <ServerProvider defaultUrl={getDefaultServerUrl(props.defaultUrl)}>
       <ServerKey>
         <GlobalSDKProvider>
           <GlobalSyncProvider>

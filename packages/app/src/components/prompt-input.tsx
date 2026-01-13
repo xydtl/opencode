@@ -266,23 +266,50 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
   const [composing, setComposing] = createSignal(false)
   const isImeComposing = (event: KeyboardEvent) => event.isComposing || composing() || event.keyCode === 229
 
-  const addImageAttachment = async (file: File) => {
-    if (!ACCEPTED_FILE_TYPES.includes(file.type)) return
-
-    const reader = new FileReader()
-    reader.onload = () => {
-      const dataUrl = reader.result as string
-      const attachment: ImageAttachmentPart = {
-        type: "image",
-        id: crypto.randomUUID(),
-        filename: file.name,
-        mime: file.type,
-        dataUrl,
+  const addImageAttachment = (file: File) => {
+    // On iOS Safari, file.type may be empty - infer from filename extension
+    let mimeType = file.type
+    if (!mimeType) {
+      const ext = file.name.split(".").pop()?.toLowerCase()
+      const mimeMap: Record<string, string> = {
+        png: "image/png",
+        jpg: "image/jpeg",
+        jpeg: "image/jpeg",
+        gif: "image/gif",
+        webp: "image/webp",
+        heic: "image/heic",
+        heif: "image/heif",
+        pdf: "application/pdf",
       }
-      const cursorPosition = prompt.cursor() ?? getCursorPosition(editorRef)
-      prompt.set([...prompt.current(), attachment], cursorPosition)
+      mimeType = ext ? (mimeMap[ext] ?? "") : ""
     }
-    reader.readAsDataURL(file)
+
+    if (!mimeType || !ACCEPTED_FILE_TYPES.includes(mimeType)) return Promise.resolve()
+
+    return new Promise<void>((resolve) => {
+      const reader = new FileReader()
+      reader.onload = () => {
+        try {
+          const dataUrl = reader.result as string
+          const id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`
+          const attachment: ImageAttachmentPart = {
+            type: "image",
+            id,
+            filename: file.name,
+            mime: mimeType,
+            dataUrl,
+          }
+          const cursorPosition = prompt.cursor() ?? getCursorPosition(editorRef)
+          prompt.set([...prompt.current(), attachment], cursorPosition)
+          resolve()
+        } catch (err) {
+          showToast({ title: "Error", description: String(err) })
+          resolve()
+        }
+      }
+      reader.onerror = () => resolve()
+      reader.readAsDataURL(file)
+    })
   }
 
   const removeImageAttachment = (id: string) => {
@@ -1062,6 +1089,10 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       prompt.reset()
       setStore("mode", "normal")
       setStore("popover", null)
+      // Blur input on mobile to dismiss keyboard after sending
+      if (window.innerWidth < 768) {
+        editorRef.blur()
+      }
     }
 
     const restoreInput = () => {
@@ -1537,8 +1568,8 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
             </div>
           </Show>
         </div>
-        <div class="relative p-3 flex items-center justify-between">
-          <div class="flex items-center justify-start gap-0.5">
+        <div class="relative p-3 flex items-center justify-between gap-2">
+          <div class="flex items-center justify-start gap-0.5 min-w-0 overflow-hidden">
             <Switch>
               <Match when={store.mode === "shell"}>
                 <div class="flex items-center gap-2 px-2 h-6">
@@ -1553,7 +1584,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                     options={local.agent.list().map((agent) => agent.name)}
                     current={local.agent.current()?.name ?? ""}
                     onSelect={local.agent.set}
-                    class="capitalize"
+                    class="capitalize shrink-0"
                     variant="ghost"
                   />
                 </TooltipKeybind>
@@ -1561,24 +1592,29 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                   when={providers.paid().length > 0}
                   fallback={
                     <TooltipKeybind placement="top" title="Choose model" keybind={command.keybind("model.choose")}>
-                      <Button as="div" variant="ghost" onClick={() => dialog.show(() => <DialogSelectModelUnpaid />)}>
+                      <Button
+                        as="div"
+                        variant="ghost"
+                        class="min-w-0 shrink"
+                        onClick={() => dialog.show(() => <DialogSelectModelUnpaid />)}
+                      >
                         <Show when={local.model.current()?.provider?.id}>
                           <ProviderIcon id={local.model.current()!.provider.id as IconName} class="size-4 shrink-0" />
                         </Show>
-                        {local.model.current()?.name ?? "Select model"}
-                        <Icon name="chevron-down" size="small" />
+                        <span class="truncate">{local.model.current()?.name ?? "Select model"}</span>
+                        <Icon name="chevron-down" size="small" class="shrink-0" />
                       </Button>
                     </TooltipKeybind>
                   }
                 >
                   <ModelSelectorPopover>
                     <TooltipKeybind placement="top" title="Choose model" keybind={command.keybind("model.choose")}>
-                      <Button as="div" variant="ghost">
+                      <Button as="div" variant="ghost" class="min-w-0 shrink">
                         <Show when={local.model.current()?.provider?.id}>
                           <ProviderIcon id={local.model.current()!.provider.id as IconName} class="size-4 shrink-0" />
                         </Show>
-                        {local.model.current()?.name ?? "Select model"}
-                        <Icon name="chevron-down" size="small" />
+                        <span class="truncate">{local.model.current()?.name ?? "Select model"}</span>
+                        <Icon name="chevron-down" size="small" class="shrink-0" />
                       </Button>
                     </TooltipKeybind>
                   </ModelSelectorPopover>
@@ -1624,25 +1660,62 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
               </Match>
             </Switch>
           </div>
-          <div class="flex items-center gap-3 absolute right-2 bottom-2">
+          <div class="flex items-center gap-2 md:gap-3 shrink-0">
             <input
+              id="prompt-file-input"
               ref={fileInputRef}
               type="file"
               accept={ACCEPTED_FILE_TYPES.join(",")}
-              class="hidden"
-              onChange={(e) => {
-                const file = e.currentTarget.files?.[0]
-                if (file) addImageAttachment(file)
+              multiple
+              class="absolute opacity-0 w-0 h-0 overflow-hidden"
+              style={{ "pointer-events": "none" }}
+              onInput={async (e) => {
+                const files = e.currentTarget.files
+                if (!files || files.length === 0) return
+                for (const file of Array.from(files)) {
+                  await addImageAttachment(file)
+                }
                 e.currentTarget.value = ""
               }}
             />
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-1 md:gap-2">
               <SessionContextUsage />
               <Show when={store.mode === "normal"}>
+                <Show when={local.model.variant.list().length > 0}>
+                  <TooltipKeybind
+                    placement="top"
+                    title="Thinking effort"
+                    keybind={command.keybind("model.variant.cycle")}
+                  >
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      class="size-8 md:size-6"
+                      classList={{
+                        "text-text-weak": !local.model.variant.current(),
+                        "text-text-info-base": local.model.variant.current() === "low",
+                        "text-text-warning-base": local.model.variant.current() === "medium",
+                        "text-text-danger-base": local.model.variant.current() === "high",
+                      }}
+                      onClick={() => {
+                        local.model.variant.cycle()
+                        showToast({
+                          title: "Thinking effort",
+                          description: local.model.variant.current() ?? "Default",
+                        })
+                      }}
+                    >
+                      <Icon name="brain" class="size-5 md:size-4.5" />
+                    </Button>
+                  </TooltipKeybind>
+                </Show>
                 <Tooltip placement="top" value="Attach file">
-                  <Button type="button" variant="ghost" class="size-6" onClick={() => fileInputRef.click()}>
-                    <Icon name="photo" class="size-4.5" />
-                  </Button>
+                  <label
+                    for="prompt-file-input"
+                    class="inline-flex items-center justify-center size-8 md:size-6 rounded-md cursor-pointer hover:bg-surface-raised-base-hover text-text-base"
+                  >
+                    <Icon name="photo" class="size-5 md:size-4.5" />
+                  </label>
                 </Tooltip>
               </Show>
             </div>
@@ -1671,7 +1744,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                 disabled={!prompt.dirty() && !working()}
                 icon={working() ? "stop" : "arrow-up"}
                 variant="primary"
-                class="h-6 w-4.5"
+                class="size-8 md:h-6 md:w-4.5"
               />
             </Tooltip>
           </div>
