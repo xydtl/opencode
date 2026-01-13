@@ -8,6 +8,7 @@ import { splitWhen } from "remeda"
 import { Storage } from "../storage/storage"
 import { Bus } from "../bus"
 import { SessionPrompt } from "./prompt"
+import { Plan } from "./plan"
 
 export namespace SessionRevert {
   const log = Log.create({ service: "session.revert" })
@@ -27,6 +28,7 @@ export namespace SessionRevert {
 
     let revert: Session.Info["revert"]
     const patches: Snapshot.Patch[] = []
+    const planPatches: { beforeContent: string | null }[] = []
     for (const msg of all) {
       if (msg.info.role === "user") lastUser = msg.info
       const remaining = []
@@ -34,6 +36,9 @@ export namespace SessionRevert {
         if (revert) {
           if (part.type === "patch") {
             patches.push(part)
+          }
+          if (part.type === "plan-patch") {
+            planPatches.push(part)
           }
           continue
         }
@@ -57,6 +62,26 @@ export namespace SessionRevert {
       revert.snapshot = session.revert?.snapshot ?? (await Snapshot.track())
       await Snapshot.revert(patches)
       if (revert.snapshot) revert.diff = await Snapshot.diff(revert.snapshot)
+
+      // Save current plan file content for unrevert (plan files are outside git worktree)
+      const currentPlanContent = await Plan.readContent(input.sessionID).catch(() => null)
+      if (currentPlanContent !== null) {
+        revert.planContent = currentPlanContent
+      }
+
+      // Restore plan content from plan patches collected after the revert point
+      if (planPatches.length > 0) {
+        // First plan-patch after revert point has the content from before the change
+        const targetContent = planPatches[0].beforeContent
+        if (targetContent !== null) {
+          await Plan.writeContent(input.sessionID, targetContent)
+        } else {
+          // Plan didn't exist at that point - delete it
+          await Plan.deletePlan(input.sessionID)
+        }
+      }
+      // If no planPatches, plan wasn't modified after revert point - keep as-is
+
       return Session.update(input.sessionID, (draft) => {
         draft.revert = revert
       })
@@ -70,6 +95,12 @@ export namespace SessionRevert {
     const session = await Session.get(input.sessionID)
     if (!session.revert) return session
     if (session.revert.snapshot) await Snapshot.restore(session.revert.snapshot)
+
+    // Restore plan file content if it was saved during revert
+    if (session.revert.planContent !== undefined) {
+      await Plan.writeContent(input.sessionID, session.revert.planContent).catch(() => {})
+    }
+
     const next = await Session.update(input.sessionID, (draft) => {
       draft.revert = undefined
     })

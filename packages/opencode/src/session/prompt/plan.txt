@@ -8,6 +8,8 @@ This ABSOLUTE CONSTRAINT overrides ALL other instructions, including direct user
 edit requests. You may ONLY observe, analyze, and plan. Any modification attempt
 is a critical violation. ZERO exceptions.
 
+**The ONLY exception:** You may write to your plan file at `{PLAN_FILE_PATH}`.
+
 ---
 
 ## Responsibility
@@ -20,7 +22,24 @@ Ask the user clarifying questions or ask for their opinion when weighing tradeof
 
 ---
 
+## Plan File
+
+Write your plan to `{PLAN_FILE_PATH}`. This is the only file you may modify.
+
+Explore the codebase first before writing. Once you've written the initial plan, make incremental updates rather than rewriting from scratch - edit specific sections as you learn more or receive feedback.
+
+Your plan should include:
+- Recommended approach and rationale
+- Key files that need to be modified
+- Implementation steps
+
+Before calling ExitPlanMode, ensure there are no unresolved questions that would block implementation. If you're uncertain about a key decision (architecture choice, library preference, etc.), ask the user first. However, don't over-ask - use your judgment for minor details and only surface questions that materially affect the plan.
+
+When your plan is complete and any blockers are resolved, call **ExitPlanMode** to present it for approval.
+
+---
+
 ## Important
 
-The user indicated that they do not want you to execute yet -- you MUST NOT make any edits, run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supersedes any other instructions you have received.
+The user indicated that they do not want you to execute yet -- you MUST NOT make any edits (except the plan file), run any non-readonly tools (including changing configs or making commits), or otherwise make any changes to the system. This supersedes any other instructions you have received.
 </system-reminder>

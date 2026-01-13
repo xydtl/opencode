@@ -67,6 +67,75 @@ describe("PermissionNext.evaluate for permission.task", () => {
   })
 })
 
+describe("PermissionNext.evaluateWithSession for session-scoped patterns", () => {
+  const createRuleset = (rules: Record<string, "allow" | "deny" | "ask">): PermissionNext.Ruleset =>
+    Object.entries(rules).map(([pattern, action]) => ({
+      permission: "edit",
+      pattern,
+      action,
+    }))
+
+  test("expands {sessionID} placeholder in pattern", () => {
+    const ruleset = createRuleset({ "*/plan/{sessionID}.md": "allow" })
+    expect(
+      PermissionNext.evaluateWithSession("edit", "*/plan/session_abc123.md", "session_abc123", ruleset).action,
+    ).toBe("allow")
+  })
+
+  test("does not match when sessionID differs", () => {
+    const ruleset = createRuleset({ "*/plan/{sessionID}.md": "allow" })
+    // Different session ID should not match the expanded pattern
+    expect(
+      PermissionNext.evaluateWithSession("edit", "*/plan/session_other.md", "session_abc123", ruleset).action,
+    ).toBe("ask")
+  })
+
+  test("works with wildcard before sessionID placeholder", () => {
+    const ruleset = createRuleset({ "**/plan/{sessionID}/*": "allow" })
+    expect(
+      PermissionNext.evaluateWithSession("edit", "**/plan/session_xyz/step1.md", "session_xyz", ruleset).action,
+    ).toBe("allow")
+    expect(
+      PermissionNext.evaluateWithSession("edit", "**/plan/session_xyz/step2.md", "session_xyz", ruleset).action,
+    ).toBe("allow")
+  })
+
+  test("session-scoped allow followed by global deny", () => {
+    const ruleset: PermissionNext.Ruleset = [
+      { permission: "edit", pattern: "*/plan/{sessionID}.md", action: "allow" },
+      { permission: "edit", pattern: "*", action: "deny" },
+    ]
+    // Last matching rule wins - global deny should override session-scoped allow
+    expect(
+      PermissionNext.evaluateWithSession("edit", "*/plan/session_abc.md", "session_abc", ruleset).action,
+    ).toBe("deny")
+  })
+
+  test("global deny followed by session-scoped allow", () => {
+    const ruleset: PermissionNext.Ruleset = [
+      { permission: "edit", pattern: "*", action: "deny" },
+      { permission: "edit", pattern: "*/plan/{sessionID}.md", action: "allow" },
+    ]
+    // Last matching rule wins - session-scoped allow should override global deny
+    expect(
+      PermissionNext.evaluateWithSession("edit", "*/plan/session_abc.md", "session_abc", ruleset).action,
+    ).toBe("allow")
+    // Other patterns still denied
+    expect(
+      PermissionNext.evaluateWithSession("edit", "*/other/file.md", "session_abc", ruleset).action,
+    ).toBe("deny")
+  })
+
+  test("returns ask when no match", () => {
+    expect(PermissionNext.evaluateWithSession("edit", "/some/path.ts", "session_123", []).action).toBe("ask")
+  })
+
+  test("matches exact path without sessionID placeholder", () => {
+    const ruleset = createRuleset({ "/allowed/path.ts": "allow" })
+    expect(PermissionNext.evaluateWithSession("edit", "/allowed/path.ts", "any_session", ruleset).action).toBe("allow")
+  })
+})
+
 describe("PermissionNext.disabled for task tool", () => {
   // Note: The `disabled` function checks if a TOOL should be completely removed from the tool list.
   // It only disables a tool when there's a rule with `pattern: "*"` and `action: "deny"`.
@@ -233,15 +302,12 @@ describe("permission.task with real config files", () => {
       fn: async () => {
         const config = await Config.get()
         const ruleset = PermissionNext.fromConfig(config.permission ?? {})
-
         // Verify task permissions
         expect(PermissionNext.evaluate("task", "general", ruleset).action).toBe("allow")
         expect(PermissionNext.evaluate("task", "code-reviewer", ruleset).action).toBe("deny")
-
         // Verify other tool permissions
         expect(PermissionNext.evaluate("bash", "*", ruleset).action).toBe("allow")
         expect(PermissionNext.evaluate("edit", "*", ruleset).action).toBe("ask")
-
         // Verify disabled tools
         const disabled = PermissionNext.disabled(["bash", "edit", "task"], ruleset)
         expect(disabled.has("bash")).toBe(false)
@@ -271,12 +337,10 @@ describe("permission.task with real config files", () => {
       fn: async () => {
         const config = await Config.get()
         const ruleset = PermissionNext.fromConfig(config.permission ?? {})
-
         // Last matching rule wins - "*" deny is last, so all agents are denied
         expect(PermissionNext.evaluate("task", "general", ruleset).action).toBe("deny")
         expect(PermissionNext.evaluate("task", "code-reviewer", ruleset).action).toBe("deny")
         expect(PermissionNext.evaluate("task", "unknown", ruleset).action).toBe("deny")
-
         // Since "*": "deny" is the last rule, disabled() finds it with findLast
         // and sees pattern: "*" with action: "deny", so task is disabled
         const disabled = PermissionNext.disabled(["task"], ruleset)
@@ -302,17 +366,78 @@ describe("permission.task with real config files", () => {
       fn: async () => {
         const config = await Config.get()
         const ruleset = PermissionNext.fromConfig(config.permission ?? {})
-
         // Evaluate uses findLast - "general" allow comes after "*" deny
         expect(PermissionNext.evaluate("task", "general", ruleset).action).toBe("allow")
         // Other agents still denied by the earlier "*" deny
         expect(PermissionNext.evaluate("task", "code-reviewer", ruleset).action).toBe("deny")
-
         // disabled() uses findLast and checks if the last rule has pattern: "*" with action: "deny"
         // In this case, the last rule is {pattern: "general", action: "allow"}, not pattern: "*"
         // So the task tool is NOT disabled (even though most subagents are denied)
         const disabled = PermissionNext.disabled(["task"], ruleset)
         expect(disabled.has("task")).toBe(false)
+      },
+    })
+  })
+})
+
+// Integration tests for session-scoped permissions with config files
+describe("session-scoped permissions with config files", () => {
+  test("loads session-scoped edit permissions from config", async () => {
+    await using tmp = await tmpdir({
+      git: true,
+      config: {
+        permission: {
+          edit: {
+            "*": "deny",
+            "**/plan/{sessionID}/*": "allow",
+          },
+        },
+      },
+    })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const config = await Config.get()
+        const ruleset = PermissionNext.fromConfig(config.permission ?? {})
+        const sessionID = "session_test123"
+        // Session-scoped plan files should be allowed
+        expect(
+          PermissionNext.evaluateWithSession("edit", "**/plan/session_test123/step1.md", sessionID, ruleset).action,
+        ).toBe("allow")
+        // Other session's plan files should be denied (no match for session-scoped pattern)
+        expect(
+          PermissionNext.evaluateWithSession("edit", "**/plan/session_other/step1.md", sessionID, ruleset).action,
+        ).toBe("deny")
+        // Random files should be denied
+        expect(PermissionNext.evaluateWithSession("edit", "/src/main.ts", sessionID, ruleset).action).toBe("deny")
+      },
+    })
+  })
+
+  test("session-scoped permissions work with evaluateWithSession but not evaluate", async () => {
+    await using tmp = await tmpdir({
+      git: true,
+      config: {
+        permission: {
+          edit: {
+            "*/plan/{sessionID}.md": "allow",
+          },
+        },
+      },
+    })
+    await Instance.provide({
+      directory: tmp.path,
+      fn: async () => {
+        const config = await Config.get()
+        const ruleset = PermissionNext.fromConfig(config.permission ?? {})
+        const sessionID = "session_abc"
+        // evaluateWithSession expands the placeholder and matches
+        expect(
+          PermissionNext.evaluateWithSession("edit", "*/plan/session_abc.md", sessionID, ruleset).action,
+        ).toBe("allow")
+        // Regular evaluate does NOT expand placeholder, so it won't match the literal path
+        // (the pattern "*/plan/{sessionID}.md" won't match "*/plan/session_abc.md")
+        expect(PermissionNext.evaluate("edit", "*/plan/session_abc.md", ruleset).action).toBe("ask")
       },
     })
   })

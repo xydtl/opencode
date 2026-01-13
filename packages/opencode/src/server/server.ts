@@ -52,6 +52,7 @@ import { errors } from "./error"
 import { Pty } from "@/pty"
 import { PermissionNext } from "@/permission/next"
 import { QuestionRoute } from "./question"
+import { PlanReviewRoute } from "./plan-review"
 import { Installation } from "@/installation"
 import { MDNS } from "./mdns"
 import { Worktree } from "../worktree"
@@ -1705,6 +1706,7 @@ export namespace Server {
           },
         )
         .route("/question", QuestionRoute)
+        .route("/plan-review", PlanReviewRoute)
         .get(
           "/command",
           describeRoute({
