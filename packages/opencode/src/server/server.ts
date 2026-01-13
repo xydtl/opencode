@@ -1794,6 +1794,103 @@ export namespace Server {
               }
             }
 
+            // Add Nous Research if not present from models.dev and not disabled
+            if (!filteredProviders["nous"] && !disabled.has("nous") && (enabled ? enabled.has("nous") : true)) {
+              filteredProviders["nous"] = {
+                id: "nous",
+                name: "Nous Research",
+                api: "https://inference-api.nousresearch.com/v1",
+                env: ["NOUS_API_KEY"],
+                npm: "@ai-sdk/openai-compatible",
+                models: {
+                  "Hermes-4.3-36B": {
+                    id: "Hermes-4.3-36B",
+                    name: "Hermes 4.3 36B",
+                    release_date: "2025-01-01",
+                    attachment: false,
+                    reasoning: true,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 128000, output: 128000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                  "Hermes-4-405B": {
+                    id: "Hermes-4-405B",
+                    name: "Hermes 4 405B",
+                    release_date: "2025-01-01",
+                    attachment: false,
+                    reasoning: true,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 128000, output: 128000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                  "Hermes-4-70B": {
+                    id: "Hermes-4-70B",
+                    name: "Hermes 4 70B",
+                    release_date: "2025-01-01",
+                    attachment: false,
+                    reasoning: true,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 128000, output: 128000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                  "DeepHermes-3-Mistral-24B-Preview": {
+                    id: "DeepHermes-3-Mistral-24B-Preview",
+                    name: "DeepHermes 3 Mistral 24B (Preview)",
+                    release_date: "2025-01-01",
+                    attachment: false,
+                    reasoning: true,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 32000, output: 32000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                  "DeepHermes-3-Llama-3-8B-Preview": {
+                    id: "DeepHermes-3-Llama-3-8B-Preview",
+                    name: "DeepHermes 3 Llama 3 8B (Preview)",
+                    release_date: "2025-01-01",
+                    attachment: false,
+                    reasoning: true,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 64000, output: 64000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                  "Hermes-3-Llama-3.1-405B": {
+                    id: "Hermes-3-Llama-3.1-405B",
+                    name: "Hermes 3 Llama 3.1 405B",
+                    release_date: "2024-01-01",
+                    attachment: false,
+                    reasoning: false,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 32000, output: 32000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                  "Hermes-3-Llama-3.1-70B": {
+                    id: "Hermes-3-Llama-3.1-70B",
+                    name: "Hermes 3 Llama 3.1 70B",
+                    release_date: "2024-01-01",
+                    attachment: false,
+                    reasoning: false,
+                    temperature: true,
+                    tool_call: true,
+                    limit: { context: 32000, output: 32000 },
+                    modalities: { input: ["text"], output: ["text"] },
+                    options: {},
+                  },
+                },
+              }
+            }
+
             const connected = await Provider.list()
             const providers = Object.assign(
               mapValues(filteredProviders, (x) => Provider.fromModelsDevProvider(x)),

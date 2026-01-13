@@ -991,6 +991,65 @@ To use Kimi K2 from Moonshot AI:
 
 ---
 
+### Nous Research
+
+Nous Research provides access to the Hermes family of models, including Hermes 4 and DeepHermes with reasoning capabilities.
+
+1. Head over to the [Nous Research Portal](https://portal.nousresearch.com), create an account, top up credits, and generate an API key.
+
+2. Run the `/connect` command and search for **Nous Research**.
+
+   ```txt
+   /connect
+   ```
+
+3. Enter your Nous Research API key.
+
+   ```txt
+   ┌ API key
+   │
+   │
+   └ enter
+   ```
+
+4. Run the `/models` command to select a model like _Hermes 4 405B_.
+
+   ```txt
+   /models
+   ```
+
+#### Available Models
+
+| Model | Context | Reasoning |
+|-------|---------|-----------|
+| Hermes-4.3-36B | 128k | Yes |
+| Hermes-4-405B | 128k | Yes |
+| Hermes-4-70B | 128k | Yes |
+| DeepHermes-3-Mistral-24B-Preview | 32k | Yes |
+| DeepHermes-3-Llama-3-8B-Preview | 64k | Yes |
+| Hermes-3-Llama-3.1-405B | 32k | No |
+| Hermes-3-Llama-3.1-70B | 32k | No |
+
+#### Reasoning Mode
+
+Hermes 4 and DeepHermes models support reasoning via `<think>` tags. To enable reasoning, use this system prompt:
+
+```txt
+You are a deep thinking AI, you may use extremely long chains of thought to deeply consider the problem and deliberate with yourself via systematic reasoning processes to help come to a correct solution prior to answering. You should enclose your thoughts and internal monologue inside <think> </think> tags, and then provide your solution or response to the problem.
+```
+
+Alternatively, prefill the assistant response with `<think>` to trigger reasoning mode.
+
+#### Environment Variable
+
+You can also set your API key via environment variable:
+
+```bash
+export NOUS_API_KEY=your-api-key
+```
+
+---
+
 ### Ollama
 
 You can configure opencode to use local models through Ollama.
