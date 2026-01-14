@@ -1,5 +1,7 @@
 import z from "zod"
 import fuzzysort from "fuzzysort"
+import os from "os"
+import path from "path"
 import { Config } from "../config/config"
 import { mapValues, mergeDeep, omit, pickBy, sortBy } from "remeda"
 import { NoSuchModelError, type Provider as SDK } from "ai"
@@ -971,9 +973,17 @@ export namespace Provider {
       if (existing) return existing
 
       const customFetch = options["fetch"]
+      const tlsConfig = options["tls"] as
+        | {
+            rejectUnauthorized?: boolean
+            cert?: string
+            key?: string
+            ca?: string | string[]
+          }
+        | undefined
+      const proxyUrl = options["proxy"] as string | undefined
 
       options["fetch"] = async (input: any, init?: BunFetchRequestInit) => {
-        // Preserve custom fetch if it exists, wrap it with timeout logic
         const fetchFn = customFetch ?? fetch
         const opts = init ?? {}
 
@@ -987,10 +997,39 @@ export namespace Provider {
           opts.signal = combined
         }
 
+        let tls: BunFetchRequestInit["tls"] | undefined
+        if (tlsConfig) {
+          tls = {}
+          if (tlsConfig.rejectUnauthorized !== undefined) {
+            tls.rejectUnauthorized = tlsConfig.rejectUnauthorized
+          }
+          if (tlsConfig.cert) {
+            const certPath = tlsConfig.cert.startsWith("~/")
+              ? path.join(os.homedir(), tlsConfig.cert.slice(2))
+              : tlsConfig.cert
+            tls.cert = Bun.file(certPath)
+          }
+          if (tlsConfig.key) {
+            const keyPath = tlsConfig.key.startsWith("~/")
+              ? path.join(os.homedir(), tlsConfig.key.slice(2))
+              : tlsConfig.key
+            tls.key = Bun.file(keyPath)
+          }
+          if (tlsConfig.ca) {
+            const caFiles = Array.isArray(tlsConfig.ca) ? tlsConfig.ca : [tlsConfig.ca]
+            tls.ca = caFiles.map((p) => {
+              const caPath = p.startsWith("~/") ? path.join(os.homedir(), p.slice(2)) : p
+              return Bun.file(caPath)
+            })
+          }
+        }
+
         return fetchFn(input, {
           ...opts,
           // @ts-ignore see here: https://github.com/oven-sh/bun/issues/16682
           timeout: false,
+          ...(tls && { tls }),
+          ...(proxyUrl && { proxy: proxyUrl }),
         })
       }
 
