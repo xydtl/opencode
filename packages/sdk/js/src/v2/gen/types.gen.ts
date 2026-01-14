@@ -2074,6 +2074,7 @@ export type OAuth = {
 export type ApiAuth = {
   type: "api"
   key: string
+  host?: string
 }
 
 export type WellKnownAuth = {
