@@ -397,9 +397,18 @@ export namespace ACP {
       try {
         const model = await defaultModel(this.config, directory)
 
-        // Store ACP session state
-        const state = await this.sessionManager.create(params.cwd, params.mcpServers, model)
-        const sessionId = state.id
+        let state: ACPSessionState
+        let sessionId: string
+
+        // If sessionId is provided in config, use existing session
+        if (this.config.sessionId) {
+          sessionId = this.config.sessionId
+          state = await this.sessionManager.load(sessionId, params.cwd, params.mcpServers, model)
+        } else {
+          // Store ACP session state
+          state = await this.sessionManager.create(params.cwd, params.mcpServers, model)
+          sessionId = state.id
+        }
 
         log.info("creating_session", { sessionId, mcpServers: params.mcpServers.length })
 
@@ -410,6 +419,24 @@ export namespace ACP {
         })
 
         this.setupEventSubscriptions(state)
+
+        // Send initial prompt if provided (don't await - let it stream via events)
+        if (this.config.initialPrompt) {
+          this.sdk.session
+            .prompt({
+              sessionID: sessionId,
+              directory,
+              parts: [
+                {
+                  type: "text",
+                  text: this.config.initialPrompt,
+                },
+              ],
+            })
+            .catch((err) => {
+              log.error("failed to send initial prompt", { error: err, sessionId })
+            })
+        }
 
         return {
           sessionId,

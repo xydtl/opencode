@@ -19,4 +19,6 @@ export interface ACPConfig {
     providerID: string
     modelID: string
   }
+  initialPrompt?: string
+  sessionId?: string
 }
