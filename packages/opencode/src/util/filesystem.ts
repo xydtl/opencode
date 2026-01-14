@@ -1,6 +1,7 @@
 import { realpathSync } from "fs"
 import { exists } from "fs/promises"
-import { dirname, join, relative } from "path"
+import { dirname, join, relative, resolve } from "path"
+import { Flag } from "@/flag/flag"
 
 export namespace Filesystem {
   /**
@@ -11,19 +12,43 @@ export namespace Filesystem {
   export function normalizePath(p: string): string {
     if (process.platform !== "win32") return p
     try {
-      return realpathSync.native(p)
+      return nativePath(realpathSync.native(p))
     } catch {
       return p
     }
   }
+
+  /**
+   * On Windows, convert a path to its shell-native format.
+   * This is needed to match worktree path (`git rev-parse --show-toplevel`)
+   * and escaping issues in MSYS based shells (e.g. git bash).
+   */
+  export function nativePath(p: string): string {
+    if (process.platform !== "win32") return p
+    if (Flag.OPENCODE_EXPERIMENTAL_MSYS_PATHS) {
+      return p.replace(/^\/([a-zA-Z])\//, (_, d) => `${d.toUpperCase()}:/`).replace(/\\+/g, "/")
+    }
+    return p.replace(/\//g, "\\")
+  }
+
+  export function relativePath(from: string, to: string) {
+    const p = nativePath(relative(nativePath(from), nativePath(to)))
+    return p
+  }
+
+  export function resolvePath(...segments: string[]) {
+    return nativePath(resolve(...segments))
+  }
+
   export function overlaps(a: string, b: string) {
-    const relA = relative(a, b)
-    const relB = relative(b, a)
+    const relA = relativePath(a, b)
+    const relB = relativePath(b, a)
     return !relA || !relA.startsWith("..") || !relB || !relB.startsWith("..")
   }
 
   export function contains(parent: string, child: string) {
-    return !relative(parent, child).startsWith("..")
+    const path = relativePath(parent, child)
+    return !(/^\.\.|.:/.test(path))
   }
 
   export async function findUp(target: string, start: string, stop?: string) {

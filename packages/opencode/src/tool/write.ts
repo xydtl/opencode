@@ -22,7 +22,8 @@ export const WriteTool = Tool.define("write", {
     filePath: z.string().describe("The absolute path to the file to write (must be absolute, not relative)"),
   }),
   async execute(params, ctx) {
-    const filepath = path.isAbsolute(params.filePath) ? params.filePath : path.join(Instance.directory, params.filePath)
+    const nativePath = Filesystem.nativePath(params.filePath)
+    const filepath = path.isAbsolute(nativePath) ? nativePath : Filesystem.resolvePath(Instance.directory, nativePath)
     await assertExternalDirectory(ctx, filepath)
 
     const file = Bun.file(filepath)
@@ -68,7 +69,7 @@ export const WriteTool = Tool.define("write", {
     }
 
     return {
-      title: path.relative(Instance.worktree, filepath),
+      title: Filesystem.relativePath(Instance.worktree, filepath),
       metadata: {
         diagnostics,
         filepath,
