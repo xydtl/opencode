@@ -7,6 +7,7 @@ import { FileTime } from "../file/time"
 import DESCRIPTION from "./read.txt"
 import { Instance } from "../project/instance"
 import { Identifier } from "../id/id"
+import { Filesystem } from "../util/filesystem"
 import { assertExternalDirectory } from "./external-directory"
 
 const DEFAULT_READ_LIMIT = 2000
@@ -31,6 +32,21 @@ export const ReadTool = Tool.define("read", {
       bypass: Boolean(ctx.extra?.["bypassCwdCheck"]),
     })
 
+    // Check if path is a symlink pointing outside (even if target doesn't exist)
+    // This must happen BEFORE the exists check to catch broken symlinks
+    if (!ctx.extra?.["bypassCwdCheck"] && !Filesystem.containsResolved(Instance.directory, filepath)) {
+      const parentDir = path.dirname(filepath)
+      await ctx.ask({
+        permission: "external_directory",
+        patterns: [parentDir],
+        always: [parentDir + "/*"],
+        metadata: {
+          filepath,
+          parentDir,
+        },
+      })
+    }
+
     await ctx.ask({
       permission: "read",
       patterns: [filepath],
@@ -39,7 +55,9 @@ export const ReadTool = Tool.define("read", {
     })
 
     const file = Bun.file(filepath)
-    if (!(await file.exists())) {
+    const exists = await file.exists()
+
+    if (!exists) {
       const dir = path.dirname(filepath)
       const base = path.basename(filepath)
 
