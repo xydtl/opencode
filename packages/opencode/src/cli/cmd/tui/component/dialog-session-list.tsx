@@ -11,6 +11,7 @@ import { DialogSessionRename } from "./dialog-session-rename"
 import { useKV } from "../context/kv"
 import { createDebouncedSignal } from "../util/signal"
 import "opentui-spinner/solid"
+import { useAccessibility } from "@tui/util/accessibility"
 
 export function DialogSessionList() {
   const dialog = useDialog()
@@ -19,6 +20,7 @@ export function DialogSessionList() {
   const route = useRoute()
   const sdk = useSDK()
   const kv = useKV()
+  const accessibility = useAccessibility()
 
   const [toDelete, setToDelete] = createSignal<string>()
   const [search, setSearch] = createDebouncedSignal("", 150)
@@ -34,6 +36,8 @@ export function DialogSessionList() {
   const currentSessionID = createMemo(() => (route.data.type === "session" ? route.data.sessionID : undefined))
 
   const spinnerFrames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"]
+  const busyFallback = () => (accessibility() ? "[busy]" : "[⋯]")
+  const showSpinner = () => kv.get("animations_enabled", true) && !accessibility()
 
   const sessions = createMemo(() => searchResults() ?? sync.data.session)
 
@@ -58,7 +62,7 @@ export function DialogSessionList() {
           category,
           footer: Locale.time(x.time.updated),
           gutter: isWorking ? (
-            <Show when={kv.get("animations_enabled", true)} fallback={<text fg={theme.textMuted}>[⋯]</text>}>
+            <Show when={showSpinner()} fallback={<text fg={theme.textMuted}>{busyFallback()}</text>}>
               <spinner frames={spinnerFrames} interval={80} color={theme.primary} />
             </Show>
           ) : undefined,

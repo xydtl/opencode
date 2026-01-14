@@ -1,5 +1,6 @@
 import { createMemo, createSignal, For } from "solid-js"
 import { useTheme } from "@tui/context/theme"
+import { useAccessibility } from "@tui/util/accessibility"
 
 type TipPart = { text: string; highlight: boolean }
 
@@ -29,12 +30,13 @@ function parse(tip: string): TipPart[] {
 
 export function Tips() {
   const theme = useTheme().theme
+  const accessibility = useAccessibility()
   const parts = parse(TIPS[Math.floor(Math.random() * TIPS.length)])
 
   return (
     <box flexDirection="row" maxWidth="100%">
       <text flexShrink={0} style={{ fg: theme.warning }}>
-        ● Tip{" "}
+        {accessibility() ? "Tip:" : "● Tip"}{" "}
       </text>
       <text flexShrink={1}>
         <For each={parts}>
