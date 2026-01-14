@@ -1,13 +1,14 @@
 import { Bus } from "../bus"
 import { File } from "../file"
 import { Log } from "../util/log"
-import path from "path"
 import z from "zod"
 
 import * as Formatter from "./formatter"
 import { Config } from "../config/config"
 import { mergeDeep } from "remeda"
 import { Instance } from "../project/instance"
+import { Wildcard } from "../util/wildcard"
+import { Filesystem } from "../util/filesystem"
 
 export namespace Format {
   const log = Log.create({ service: "format" })
@@ -73,16 +74,33 @@ export namespace Format {
     return status
   }
 
-  async function getFormatter(ext: string) {
+  async function getFormatter(ext: string, fullExt: string) {
     const formatters = await state().then((x) => x.formatters)
     const result = []
+
     for (const item of Object.values(formatters)) {
-      log.info("checking", { name: item.name, ext })
-      if (!item.extensions.includes(ext)) continue
+      log.info("checking", { name: item.name, ext, fullExt })
+      
+      const matches = item.extensions.some(pattern => {
+        if (pattern.includes("*") || pattern.includes("?")) {
+          return Wildcard.match(fullExt, pattern)
+        }
+        return pattern === ext
+      })
+      
+      if (!matches) continue
       if (!(await isEnabled(item))) continue
       log.info("enabled", { name: item.name, ext })
       result.push(item)
     }
+
+    const strongFormatters = result.filter(formatter =>
+      formatter.extensions.some(pattern => 
+        (pattern.includes("*") || pattern.includes("?")) && 
+        Wildcard.match(fullExt, pattern)
+      )
+    )
+    if (strongFormatters.length) return strongFormatters
     return result
   }
 
@@ -105,9 +123,9 @@ export namespace Format {
     Bus.subscribe(File.Event.Edited, async (payload) => {
       const file = payload.properties.file
       log.info("formatting", { file })
-      const ext = path.extname(file)
+      const { ext, fullExt } = Filesystem.getFullExt(file)
 
-      for (const item of await getFormatter(ext)) {
+      for (const item of await getFormatter(ext, fullExt)) {
         log.info("running", { command: item.command })
         try {
           const proc = Bun.spawn({
