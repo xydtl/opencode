@@ -67,6 +67,11 @@ export namespace ToolRegistry {
         description: def.description,
         execute: async (args, ctx) => {
           const result = await def.execute(args as any, ctx)
+
+          if (typeof result !== 'string') {
+            return result
+          }
+
           const out = await Truncate.output(result, {}, initCtx?.agent)
           return {
             title: "",
