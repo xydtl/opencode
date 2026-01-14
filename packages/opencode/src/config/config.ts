@@ -19,6 +19,8 @@ import { BunProc } from "@/bun"
 import { Installation } from "@/installation"
 import { ConfigMarkdown } from "./markdown"
 import { existsSync } from "fs"
+import { Bus } from "@/bus"
+import { TuiEvent } from "@/cli/cmd/tui/event"
 
 export namespace Config {
   const log = Log.create({ service: "config" })
@@ -231,8 +233,25 @@ export namespace Config {
       dot: true,
       cwd: dir,
     })) {
-      const md = await ConfigMarkdown.parse(item)
-      if (!md.data) continue
+      const md = await ConfigMarkdown.parse(item).catch((err) => {
+        if (!ConfigMarkdown.FrontmatterError.isInstance(err)) {
+          log.error("failed to load command", { path: item, error: err })
+          return undefined
+        }
+        log.error("failed to parse command frontmatter", {
+          path: err.data.path,
+          message: err.data.message,
+        })
+        const relativePath = path.relative(dir, item)
+        Bus.publish(TuiEvent.ToastShow, {
+          title: "Command Error",
+          message: `Failed to parse ${relativePath}: ${err.data.message.split(":")[0]}`,
+          variant: "error",
+          duration: 8000,
+        })
+        return undefined
+      })
+      if (!md?.data) continue
 
       const patterns = ["/.opencode/command/", "/.opencode/commands/", "/command/", "/commands/"]
       const file = rel(item, patterns) ?? path.basename(item)
@@ -263,8 +282,25 @@ export namespace Config {
       dot: true,
       cwd: dir,
     })) {
-      const md = await ConfigMarkdown.parse(item)
-      if (!md.data) continue
+      const md = await ConfigMarkdown.parse(item).catch((err) => {
+        if (!ConfigMarkdown.FrontmatterError.isInstance(err)) {
+          log.error("failed to load agent", { path: item, error: err })
+          return undefined
+        }
+        log.error("failed to parse agent frontmatter", {
+          path: err.data.path,
+          message: err.data.message,
+        })
+        const relativePath = path.relative(dir, item)
+        Bus.publish(TuiEvent.ToastShow, {
+          title: "Agent Error",
+          message: `Failed to parse ${relativePath}: ${err.data.message.split(":")[0]}`,
+          variant: "error",
+          duration: 8000,
+        })
+        return undefined
+      })
+      if (!md?.data) continue
 
       const patterns = ["/.opencode/agent/", "/.opencode/agents/", "/agent/", "/agents/"]
       const file = rel(item, patterns) ?? path.basename(item)
@@ -294,8 +330,25 @@ export namespace Config {
       dot: true,
       cwd: dir,
     })) {
-      const md = await ConfigMarkdown.parse(item)
-      if (!md.data) continue
+      const md = await ConfigMarkdown.parse(item).catch((err) => {
+        if (!ConfigMarkdown.FrontmatterError.isInstance(err)) {
+          log.error("failed to load mode", { path: item, error: err })
+          return undefined
+        }
+        log.error("failed to parse mode frontmatter", {
+          path: err.data.path,
+          message: err.data.message,
+        })
+        const relativePath = path.relative(dir, item)
+        Bus.publish(TuiEvent.ToastShow, {
+          title: "Mode Error",
+          message: `Failed to parse ${relativePath}: ${err.data.message.split(":")[0]}`,
+          variant: "error",
+          duration: 8000,
+        })
+        return undefined
+      })
+      if (!md?.data) continue
 
       const config = {
         name: path.basename(item, ".md"),
