@@ -10,7 +10,7 @@ import { useDialog, type DialogContext } from "@tui/ui/dialog"
 import { useKeybind } from "@tui/context/keybind"
 import { Keybind } from "@/util/keybind"
 import { Locale } from "@/util/locale"
-import { useAccessibility } from "@tui/util/accessibility"
+import { useAccessibility, useNumberedMenus } from "@tui/util/accessibility"
 
 export interface DialogSelectProps<T> {
   title: string
@@ -52,7 +52,7 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   const { theme } = useTheme()
   const renderer = useRenderer()
   const [numberBuffer, setNumberBuffer] = createSignal("")
-  const numberedMenus = useAccessibility()
+  const numberedMenus = useNumberedMenus()
   const [store, setStore] = createStore({
     selected: 0,
     filter: "",
