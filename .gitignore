@@ -13,6 +13,7 @@ ts-dist
 .turbo
 **/.serena
 .serena/
+opencode.json
 /result
 refs
 Session.vim
