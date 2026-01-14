@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { schemaToFields, type FormField } from "../../../src/cli/cmd/tui/routes/session/elicitation"
+import { schemaToFields, type FormField } from "../../../src/cli/cmd/tui/routes/session/elicitation-schema"
 import type { Elicitation } from "../../../src/mcp/elicitation"
 
 describe("schemaToFields", () => {

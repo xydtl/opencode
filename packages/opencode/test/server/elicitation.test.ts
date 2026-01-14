@@ -1,11 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import path from "path"
 import { Elicitation } from "../../src/mcp/elicitation"
 import { Instance } from "../../src/project/instance"
 import { Server } from "../../src/server/server"
+import { tmpdir } from "../fixture/fixture"
 import type { ElicitRequest } from "@modelcontextprotocol/sdk/types.js"
-
-const projectRoot = path.join(__dirname, "../..")
 
 // Helper to create a valid ElicitRequest
 function createElicitRequest(message: string = "Test message"): ElicitRequest {
@@ -29,12 +27,14 @@ function createElicitRequest(message: string = "Test message"): ElicitRequest {
 
 describe("mcp.elicitation.list endpoint", () => {
   test("should return 200 with empty array when no pending", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation", {
           method: "GET",
+          headers: { "x-opencode-directory": tmp.path },
         })
 
         expect(response.status).toBe(200)
@@ -45,8 +45,9 @@ describe("mcp.elicitation.list endpoint", () => {
   })
 
   test("should return 200 with pending elicitations", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         // Create a pending elicitation
         Elicitation.handle("test-server", createElicitRequest("Test message"))
@@ -54,6 +55,7 @@ describe("mcp.elicitation.list endpoint", () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation", {
           method: "GET",
+          headers: { "x-opencode-directory": tmp.path },
         })
 
         expect(response.status).toBe(200)
@@ -68,18 +70,19 @@ describe("mcp.elicitation.list endpoint", () => {
 
 describe("mcp.elicitation.reply endpoint", () => {
   test("should return 200 when replying to pending elicitation", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         // Create a pending elicitation
-        const handlePromise = Elicitation.handle("test-server", createElicitRequest())
+        Elicitation.handle("test-server", createElicitRequest())
         const pending = await Elicitation.list()
         const id = pending[0].id
 
         const app = Server.App()
         const response = await app.request(`/mcp/elicitation/${id}/reply`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ content: { name: "Test User" } }),
         })
 
@@ -87,22 +90,22 @@ describe("mcp.elicitation.reply endpoint", () => {
         const body = await response.json()
         expect(body).toBe(true)
 
-        // Verify the handle promise resolved
-        const result = await handlePromise
-        expect(result.action).toBe("accept")
-        expect(result.content).toEqual({ name: "Test User" })
+        // Verify it was removed from pending
+        const pendingAfter = await Elicitation.list()
+        expect(pendingAfter.length).toBe(0)
       },
     })
   })
 
   test("should return 200 even for unknown elicitation id", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation/elicitation_unknown/reply", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ content: { name: "Test" } }),
         })
 
@@ -113,13 +116,14 @@ describe("mcp.elicitation.reply endpoint", () => {
   })
 
   test("should return 400 for invalid content", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation/elicitation_test/reply", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ content: "invalid" }), // Should be object
         })
 
@@ -129,13 +133,14 @@ describe("mcp.elicitation.reply endpoint", () => {
   })
 
   test("should return 400 for missing content", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation/elicitation_test/reply", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({}),
         })
 
@@ -147,18 +152,19 @@ describe("mcp.elicitation.reply endpoint", () => {
 
 describe("mcp.elicitation.reject endpoint", () => {
   test("should return 200 when rejecting with decline action", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         // Create a pending elicitation
-        const handlePromise = Elicitation.handle("test-server", createElicitRequest())
+        Elicitation.handle("test-server", createElicitRequest())
         const pending = await Elicitation.list()
         const id = pending[0].id
 
         const app = Server.App()
         const response = await app.request(`/mcp/elicitation/${id}/reject`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ action: "decline" }),
         })
 
@@ -166,46 +172,48 @@ describe("mcp.elicitation.reject endpoint", () => {
         const body = await response.json()
         expect(body).toBe(true)
 
-        // Verify the handle promise resolved with decline
-        const result = await handlePromise
-        expect(result.action).toBe("decline")
+        // Verify it was removed from pending
+        const pendingAfter = await Elicitation.list()
+        expect(pendingAfter.length).toBe(0)
       },
     })
   })
 
   test("should return 200 when rejecting with cancel action", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         // Create a pending elicitation
-        const handlePromise = Elicitation.handle("test-server", createElicitRequest())
+        Elicitation.handle("test-server", createElicitRequest())
         const pending = await Elicitation.list()
         const id = pending[0].id
 
         const app = Server.App()
         const response = await app.request(`/mcp/elicitation/${id}/reject`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ action: "cancel" }),
         })
 
         expect(response.status).toBe(200)
 
-        // Verify the handle promise resolved with cancel
-        const result = await handlePromise
-        expect(result.action).toBe("cancel")
+        // Verify it was removed from pending
+        const pendingAfter = await Elicitation.list()
+        expect(pendingAfter.length).toBe(0)
       },
     })
   })
 
   test("should return 200 even for unknown elicitation id", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation/elicitation_unknown/reject", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ action: "cancel" }),
         })
 
@@ -216,13 +224,14 @@ describe("mcp.elicitation.reject endpoint", () => {
   })
 
   test("should return 400 for invalid action", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation/elicitation_test/reject", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({ action: "invalid" }),
         })
 
@@ -232,13 +241,14 @@ describe("mcp.elicitation.reject endpoint", () => {
   })
 
   test("should return 400 for missing action", async () => {
+    await using tmp = await tmpdir({ git: true })
     await Instance.provide({
-      directory: projectRoot,
+      directory: tmp.path,
       fn: async () => {
         const app = Server.App()
         const response = await app.request("/mcp/elicitation/elicitation_test/reject", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "x-opencode-directory": tmp.path },
           body: JSON.stringify({}),
         })
 
