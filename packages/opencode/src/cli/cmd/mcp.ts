@@ -648,7 +648,7 @@ export const McpDebugCommand = cmd({
               jsonrpc: "2.0",
               method: "initialize",
               params: {
-                protocolVersion: "2024-11-05",
+                protocolVersion: "2025-03-26",
                 capabilities: {},
                 clientInfo: { name: "opencode-debug", version: Installation.VERSION },
               },

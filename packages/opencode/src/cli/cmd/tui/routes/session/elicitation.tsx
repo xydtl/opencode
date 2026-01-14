@@ -11,9 +11,9 @@ import { useDialog } from "../../ui/dialog"
 import { useSDK } from "../../context/sdk"
 
 // Field type derived from schema
-type FieldType = "string" | "number" | "boolean" | "enum" | "multiselect"
+export type FieldType = "string" | "number" | "boolean" | "enum" | "multiselect"
 
-interface FormField {
+export interface FormField {
   key: string
   type: FieldType
   title: string
@@ -30,7 +30,7 @@ interface FormField {
   maximum?: number
 }
 
-function schemaToFields(schema: Elicitation.RequestedSchema): FormField[] {
+export function schemaToFields(schema: Elicitation.RequestedSchema): FormField[] {
   const fields: FormField[] = []
   const required = new Set(schema.required ?? [])
 
