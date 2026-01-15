@@ -40,6 +40,7 @@ import { useRenderer } from "@opentui/solid"
 import { createStore, produce } from "solid-js/store"
 import { Global } from "@/global"
 import { Filesystem } from "@/util/filesystem"
+import { Config } from "../../../../config/config"
 import { useSDK } from "./sdk"
 
 type ThemeColors = {
@@ -127,7 +128,7 @@ type Variant = {
   light: HexColor | RefName
 }
 type ColorValue = HexColor | RefName | Variant | RGBA
-type ThemeJson = {
+export type ThemeJson = {
   $schema?: string
   defs?: Record<string, HexColor | RefName>
   theme: Omit<Record<keyof ThemeColors, ColorValue>, "selectedListItemText" | "backgroundMenu"> & {
@@ -390,7 +391,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
   },
 })
 
-const CUSTOM_THEME_GLOB = new Bun.Glob("themes/*.json")
+const CUSTOM_THEME_GLOB = new Bun.Glob("themes/*.{json,jsonc}")
 async function getCustomThemes() {
   const directories = [
     Global.Path.config,
@@ -410,8 +411,11 @@ async function getCustomThemes() {
       dot: true,
       cwd: dir,
     })) {
-      const name = path.basename(item, ".json")
-      result[name] = await Bun.file(item).json()
+      const ext = path.extname(item)
+      const name = path.basename(item, ext)
+
+      // Use JSONC parser for all theme files regardless of extension
+      result[name] = await Config.loadThemeFile(item)
     }
   }
   return result
