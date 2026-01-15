@@ -1,7 +1,7 @@
 import { InputRenderable, RGBA, ScrollBoxRenderable, TextAttributes } from "@opentui/core"
 import { useTheme, selectedForeground } from "@tui/context/theme"
 import { entries, filter, flatMap, groupBy, pipe, take } from "remeda"
-import { batch, createEffect, createMemo, For, Show, type JSX, on } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, For, Show, type JSX, on } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
 import * as fuzzysort from "fuzzysort"
@@ -27,6 +27,8 @@ export interface DialogSelectProps<T> {
     onTrigger: (option: DialogSelectOption<T>) => void
   }[]
   current?: T
+  selected?: T
+  initialFilter?: string
 }
 
 export interface DialogSelectOption<T = any> {
@@ -51,13 +53,14 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
   const { theme } = useTheme()
   const [store, setStore] = createStore({
     selected: 0,
-    filter: "",
+    filter: props.initialFilter ?? "",
   })
 
   createEffect(
     on(
       () => props.current,
       (current) => {
+        if (props.selected) return
         if (current) {
           const currentIndex = flat().findIndex((opt) => isDeepEqual(opt.value, current))
           if (currentIndex >= 0) {
@@ -66,6 +69,32 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
         }
       },
     ),
+  )
+
+  const [selectedApplied, setSelectedApplied] = createSignal(false)
+
+  createEffect(
+    on(
+      () => props.selected,
+      (selected) => {
+        if (!selected) {
+          setSelectedApplied(false)
+          return
+        }
+        setSelectedApplied(false)
+      },
+    ),
+  )
+
+  createEffect(
+    on([() => props.selected, () => flat().length], ([selected]) => {
+      if (!selected || selectedApplied()) return
+      const selectedIndex = flat().findIndex((opt) => isDeepEqual(opt.value, selected))
+      if (selectedIndex >= 0) {
+        setStore("selected", selectedIndex)
+        setSelectedApplied(true)
+      }
+    }),
   )
 
   let input: InputRenderable
@@ -143,9 +172,9 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
     }
     if (y < 0) {
       scroll.scrollBy(y)
-      if (isDeepEqual(flat()[0].value, selected()?.value)) {
-        scroll.scrollTo(0)
-      }
+    }
+    if (isDeepEqual(flat()[0].value, selected()?.value)) {
+      scroll.scrollTo(0)
     }
   }
 
@@ -212,6 +241,9 @@ export function DialogSelect<T>(props: DialogSelectProps<T>) {
             focusedTextColor={theme.textMuted}
             ref={(r) => {
               input = r
+              if (props.initialFilter) {
+                input.value = props.initialFilter
+              }
               setTimeout(() => input.focus(), 1)
             }}
             placeholder={props.placeholder ?? "Search"}
