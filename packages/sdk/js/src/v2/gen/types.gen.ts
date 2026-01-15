@@ -1258,6 +1258,7 @@ export type KeybindsConfig = {
    * Toggle tips on home screen
    */
   tips_toggle?: string
+  [key: string]: string | undefined
 }
 
 /**
