@@ -1,3 +1,4 @@
+import { BusEvent } from "../bus/bus-event"
 import { Log } from "../util/log"
 import path from "path"
 import { pathToFileURL } from "url"
@@ -35,8 +36,9 @@ export namespace Config {
     return merged
   }
 
-  export const state = Instance.state(async () => {
+export const state = Instance.state(async () => {
     const auth = await Auth.all()
+    const allUnknownKeybinds: Array<{ name: string; binding: string }> = []
 
     // Load remote/well-known config first as the base layer (lowest precedence)
     // This allows organizations to provide default configs that users can override
@@ -53,20 +55,23 @@ export namespace Config {
         const remoteConfig = wellknown.config ?? {}
         // Add $schema to prevent load() from trying to write back to a non-existent file
         if (!remoteConfig.$schema) remoteConfig.$schema = "https://opencode.ai/config.json"
-        result = mergeConfigConcatArrays(
-          result,
-          await load(JSON.stringify(remoteConfig), `${key}/.well-known/opencode`),
-        )
+        const loaded = await load(JSON.stringify(remoteConfig), `${key}/.well-known/opencode`)
+        result = mergeConfigConcatArrays(result, loaded.config)
+        allUnknownKeybinds.push(...loaded.unknownKeybinds)
         log.debug("loaded remote config from well-known", { url: key })
       }
     }
 
     // Global user config overrides remote config
-    result = mergeConfigConcatArrays(result, await global())
+    const globalResult = await global()
+    result = mergeConfigConcatArrays(result, globalResult.config)
+    allUnknownKeybinds.push(...globalResult.unknownKeybinds)
 
     // Custom config path overrides global
     if (Flag.OPENCODE_CONFIG) {
-      result = mergeConfigConcatArrays(result, await loadFile(Flag.OPENCODE_CONFIG))
+      const loaded = await loadFile(Flag.OPENCODE_CONFIG)
+      result = mergeConfigConcatArrays(result, loaded.config)
+      allUnknownKeybinds.push(...loaded.unknownKeybinds)
       log.debug("loaded custom config", { path: Flag.OPENCODE_CONFIG })
     }
 
@@ -74,7 +79,9 @@ export namespace Config {
     for (const file of ["opencode.jsonc", "opencode.json"]) {
       const found = await Filesystem.findUp(file, Instance.directory, Instance.worktree)
       for (const resolved of found.toReversed()) {
-        result = mergeConfigConcatArrays(result, await loadFile(resolved))
+        const loaded = await loadFile(resolved)
+        result = mergeConfigConcatArrays(result, loaded.config)
+        allUnknownKeybinds.push(...loaded.unknownKeybinds)
       }
     }
 
@@ -83,7 +90,6 @@ export namespace Config {
       result = mergeConfigConcatArrays(result, JSON.parse(Flag.OPENCODE_CONFIG_CONTENT))
       log.debug("loaded custom config from OPENCODE_CONFIG_CONTENT")
     }
-
     result.agent = result.agent || {}
     result.mode = result.mode || {}
     result.plugin = result.plugin || []
@@ -115,7 +121,9 @@ export namespace Config {
       if (dir.endsWith(".opencode") || dir === Flag.OPENCODE_CONFIG_DIR) {
         for (const file of ["opencode.jsonc", "opencode.json"]) {
           log.debug(`loading config from ${path.join(dir, file)}`)
-          result = mergeConfigConcatArrays(result, await loadFile(path.join(dir, file)))
+          const loaded = await loadFile(path.join(dir, file))
+          result = mergeConfigConcatArrays(result, loaded.config)
+          allUnknownKeybinds.push(...loaded.unknownKeybinds)
           // to satisfy the type checker
           result.agent ??= {}
           result.mode ??= {}
@@ -178,11 +186,23 @@ export namespace Config {
       result.compaction = { ...result.compaction, prune: false }
     }
 
+    // Generate warnings for unknown keybind names (collected during pre-processing)
+    const warnings: Warning[] = []
+    if (allUnknownKeybinds.length > 0) {
+      const names = allUnknownKeybinds.map((kb) => kb.name)
+      warnings.push({
+        type: "unknown_keybind",
+        message: `Unknown keybind ${names.length === 1 ? "command" : "commands"}: ${names.join(", ")}`,
+        keybinds: allUnknownKeybinds,
+      })
+    }
+
     result.plugin = deduplicatePlugins(result.plugin ?? [])
 
     return {
       config: result,
       directories,
+      warnings,
     }
   })
 
@@ -753,6 +773,29 @@ export namespace Config {
       ref: "KeybindsConfig",
     })
 
+  // Set of valid keybind names for validation
+  export const ValidKeybindNames = new Set(Object.keys(Keybinds.shape).filter((key) => key !== "leader"))
+
+  export const Warning = z
+    .object({
+      type: z.enum(["unknown_keybind"]),
+      message: z.string(),
+      keybinds: z
+        .array(
+          z.object({
+            name: z.string(),
+            binding: z.string(),
+          }),
+        )
+        .optional(),
+    })
+    .meta({ ref: "ConfigWarning" })
+  export type Warning = z.infer<typeof Warning>
+
+  export const Event = {
+    Warning: BusEvent.define("config.warning", Warning),
+  }
+
   export const TUI = z.object({
     scroll_speed: z.number().min(0.001).optional().describe("TUI scroll speed"),
     scroll_acceleration: z
@@ -1051,13 +1094,18 @@ export namespace Config {
 
   export type Info = z.output<typeof Info>
 
-  export const global = lazy(async () => {
-    let result: Info = pipe(
-      {},
-      mergeDeep(await loadFile(path.join(Global.Path.config, "config.json"))),
-      mergeDeep(await loadFile(path.join(Global.Path.config, "opencode.json"))),
-      mergeDeep(await loadFile(path.join(Global.Path.config, "opencode.jsonc"))),
-    )
+  export const global = lazy(async (): Promise<LoadResult> => {
+    const globalUnknownKeybinds: Array<{ name: string; binding: string }> = []
+
+    const configJson = await loadFile(path.join(Global.Path.config, "config.json"))
+    const opencodeJson = await loadFile(path.join(Global.Path.config, "opencode.json"))
+    const opencodeJsonc = await loadFile(path.join(Global.Path.config, "opencode.jsonc"))
+
+    globalUnknownKeybinds.push(...configJson.unknownKeybinds)
+    globalUnknownKeybinds.push(...opencodeJson.unknownKeybinds)
+    globalUnknownKeybinds.push(...opencodeJsonc.unknownKeybinds)
+
+    let result: Info = pipe({}, mergeDeep(configJson.config), mergeDeep(opencodeJson.config), mergeDeep(opencodeJsonc.config))
 
     await import(path.join(Global.Path.config, "config"), {
       with: {
@@ -1074,10 +1122,12 @@ export namespace Config {
       })
       .catch(() => {})
 
-    return result
+    return { config: result, unknownKeybinds: globalUnknownKeybinds }
   })
 
-  async function loadFile(filepath: string): Promise<Info> {
+  type LoadResult = { config: Info; unknownKeybinds: Array<{ name: string; binding: string }> }
+
+  async function loadFile(filepath: string): Promise<LoadResult> {
     log.info("loading", { path: filepath })
     let text = await Bun.file(filepath)
       .text()
@@ -1085,7 +1135,7 @@ export namespace Config {
         if (err.code === "ENOENT") return
         throw new JsonError({ path: filepath }, { cause: err })
       })
-    if (!text) return {}
+    if (!text) return { config: {}, unknownKeybinds: [] }
     return load(text, filepath)
   }
 
@@ -1155,6 +1205,21 @@ export namespace Config {
       })
     }
 
+    // Pre-process keybinds: extract and strip unknown keybind keys before Zod validation
+    const unknownKeybinds: Array<{ name: string; binding: string }> = []
+    if (data && typeof data === "object" && "keybinds" in data && data.keybinds && typeof data.keybinds === "object") {
+      const keybindsObj = data.keybinds as Record<string, unknown>
+      for (const key of Object.keys(keybindsObj)) {
+        if (key !== "leader" && !ValidKeybindNames.has(key)) {
+          const binding = keybindsObj[key]
+          if (typeof binding === "string") {
+            unknownKeybinds.push({ name: key, binding })
+          }
+          delete keybindsObj[key]
+        }
+      }
+    }
+
     const parsed = Info.safeParse(data)
     if (parsed.success) {
       if (!parsed.data.$schema) {
@@ -1170,7 +1235,7 @@ export namespace Config {
           } catch (err) {}
         }
       }
-      return data
+      return { config: data, unknownKeybinds }
     }
 
     throw new InvalidError({
@@ -1178,6 +1243,7 @@ export namespace Config {
       issues: parsed.error.issues,
     })
   }
+
   export const JsonError = NamedError.create(
     "ConfigJsonError",
     z.object({
@@ -1210,12 +1276,16 @@ export namespace Config {
 
   export async function update(config: Info) {
     const filepath = path.join(Instance.directory, "config.json")
-    const existing = await loadFile(filepath)
-    await Bun.write(filepath, JSON.stringify(mergeDeep(existing, config), null, 2))
+    const loaded = await loadFile(filepath)
+    await Bun.write(filepath, JSON.stringify(mergeDeep(loaded.config, config), null, 2))
     await Instance.dispose()
   }
 
   export async function directories() {
     return state().then((x) => x.directories)
+  }
+
+  export async function warnings() {
+    return state().then((x) => x.warnings)
   }
 }

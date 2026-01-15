@@ -11,6 +11,10 @@ import {
 } from "solid-js"
 import { useKeyboard } from "@opentui/solid"
 import { useKeybind } from "@tui/context/keybind"
+import { useToast } from "@tui/ui/toast"
+import { useSDK } from "@tui/context/sdk"
+import { Keybind } from "@/util/keybind"
+import { Config } from "@/config/config"
 import type { KeybindsConfig } from "@opencode-ai/sdk/v2"
 
 type Context = ReturnType<typeof init>
@@ -21,11 +25,31 @@ export type CommandOption = DialogSelectOption & {
   suggested?: boolean
 }
 
+type ParsedUnknownKeybind = {
+  name: string
+  parsed: Keybind.Info[]
+}
+
 function init() {
   const [registrations, setRegistrations] = createSignal<Accessor<CommandOption[]>[]>([])
   const [suspendCount, setSuspendCount] = createSignal(0)
+  const [unknownKeybinds, setUnknownKeybinds] = createSignal<ParsedUnknownKeybind[]>([])
   const dialog = useDialog()
   const keybind = useKeybind()
+  const toast = useToast()
+  const sdk = useSDK()
+
+  // Subscribe to config warning events to get unknown keybinds
+  sdk.event.on(Config.Event.Warning.type, (evt) => {
+    if (evt.properties.type === "unknown_keybind" && evt.properties.keybinds) {
+      const parsed = evt.properties.keybinds.map((kb) => ({
+        name: kb.name,
+        parsed: Keybind.parse(kb.binding),
+      }))
+      setUnknownKeybinds(parsed)
+    }
+  })
+
   const options = createMemo(() => {
     const all = registrations().flatMap((x) => x())
     const suggested = all.filter((x) => x.suggested)
@@ -51,6 +75,22 @@ function init() {
         evt.preventDefault()
         option.onSelect?.(dialog)
         return
+      }
+    }
+
+    // Check if the pressed key matches an unknown keybind command
+    const evtParsed = keybind.parse(evt)
+    for (const { name, parsed } of unknownKeybinds()) {
+      for (const binding of parsed) {
+        if (Keybind.match(binding, evtParsed)) {
+          evt.preventDefault()
+          toast.show({
+            variant: "warning",
+            message: `Unknown keybind command: ${name}`,
+            duration: 3000,
+          })
+          return
+        }
       }
     }
   })

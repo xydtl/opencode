@@ -4,6 +4,8 @@ import { TextAttributes } from "@opentui/core"
 import { RouteProvider, useRoute } from "@tui/context/route"
 import { Switch, Match, createEffect, untrack, ErrorBoundary, createSignal, onMount, batch, Show, on } from "solid-js"
 import { Installation } from "@/installation"
+import { Config } from "@/config/config"
+import { Global } from "@/global"
 import { Flag } from "@/flag/flag"
 import { DialogProvider, useDialog } from "@tui/ui/dialog"
 import { DialogProvider as DialogProviderList } from "@tui/component/dialog-provider"
@@ -612,6 +614,16 @@ function App() {
       title: "Update Available",
       message: `OpenCode v${evt.properties.version} is available. Run 'opencode upgrade' to update manually.`,
       duration: 10000,
+    })
+  })
+
+  // Subscribe to config warning events
+  sdk.event.on(Config.Event.Warning.type, (evt) => {
+    toast.show({
+      variant: "warning",
+      title: "Config Warning",
+      message: evt.properties.message,
+      duration: 5000,
     })
   })
 
