@@ -417,6 +417,7 @@ export type CompactionPart = {
   messageID: string
   type: "compaction"
   auto: boolean
+  prompt: string
 }
 
 export type Part =
@@ -1580,6 +1581,7 @@ export type Config = {
       agent?: string
       model?: string
       subtask?: boolean
+      compact?: boolean
     }
   }
   watcher?: {
@@ -1716,6 +1718,10 @@ export type Config = {
      * Enable pruning of old tool outputs (default: true)
      */
     prune?: boolean
+    /**
+     * Command to use for automatic compaction when context limit is reached. Defaults to 'compact'
+     */
+    command?: string
   }
   experimental?: {
     hook?: {
@@ -1847,6 +1853,7 @@ export type Command = {
   mcp?: boolean
   template: string
   subtask?: boolean
+  compact?: boolean
   hints: Array<string>
 }
 
@@ -3057,6 +3064,10 @@ export type SessionSummarizeData = {
   body?: {
     providerID: string
     modelID: string
+    /**
+     * Prompt to use for compaction
+     */
+    prompt: string
     auto?: boolean
   }
   path: {

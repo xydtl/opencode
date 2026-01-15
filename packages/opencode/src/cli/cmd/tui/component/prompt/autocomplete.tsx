@@ -76,7 +76,7 @@ export function Autocomplete(props: {
 }) {
   const sdk = useSDK()
   const sync = useSync()
-  const command = useCommandDialog()
+  const dialog = useCommandDialog()
   const { theme } = useTheme()
   const dimensions = useTerminalDimensions()
   const frecency = useFrecency()
@@ -337,17 +337,31 @@ export function Autocomplete(props: {
     const results: AutocompleteOption[] = []
     const s = session()
     for (const command of sync.data.command) {
-      results.push({
-        display: "/" + command.name + (command.mcp ? " (MCP)" : ""),
-        description: command.description,
-        onSelect: () => {
-          const newText = "/" + command.name + " "
-          const cursor = props.input().logicalCursor
-          props.input().deleteRange(0, 0, cursor.row, cursor.col)
-          props.input().insertText(newText)
-          props.input().cursorOffset = Bun.stringWidth(newText)
-        },
-      })
+      if (command.compact && s) {
+        results.push({
+          display: "/" + command.name + (command.mcp ? " (MCP)" : ""),
+          description: command.description ?? "compact the session",
+          aliases: command.name === "compact" ? ["/summarize"] : undefined,
+          onSelect: () => {
+            dialog.trigger("session.compact", "prompt", {
+              commandName: command.name,
+              template: command.template,
+            })
+          },
+        })
+      } else if (!command.compact) {
+        results.push({
+          display: "/" + command.name + (command.mcp ? " (MCP)" : ""),
+          description: command.description,
+          onSelect: () => {
+            const newText = "/" + command.name + " "
+            const cursor = props.input().logicalCursor
+            props.input().deleteRange(0, 0, cursor.row, cursor.col)
+            props.input().insertText(newText)
+            props.input().cursorOffset = Bun.stringWidth(newText)
+          },
+        })
+      }
     }
     if (s) {
       results.push(
@@ -355,55 +369,49 @@ export function Autocomplete(props: {
           display: "/undo",
           description: "undo the last message",
           onSelect: () => {
-            command.trigger("session.undo")
+            dialog.trigger("session.undo")
           },
         },
         {
           display: "/redo",
           description: "redo the last message",
-          onSelect: () => command.trigger("session.redo"),
-        },
-        {
-          display: "/compact",
-          aliases: ["/summarize"],
-          description: "compact the session",
-          onSelect: () => command.trigger("session.compact"),
+          onSelect: () => dialog.trigger("session.redo"),
         },
         {
           display: "/unshare",
           disabled: !s.share,
           description: "unshare a session",
-          onSelect: () => command.trigger("session.unshare"),
+          onSelect: () => dialog.trigger("session.unshare"),
         },
         {
           display: "/rename",
           description: "rename session",
-          onSelect: () => command.trigger("session.rename"),
+          onSelect: () => dialog.trigger("session.rename"),
         },
         {
           display: "/copy",
           description: "copy session transcript to clipboard",
-          onSelect: () => command.trigger("session.copy"),
+          onSelect: () => dialog.trigger("session.copy"),
         },
         {
           display: "/export",
           description: "export session transcript to file",
-          onSelect: () => command.trigger("session.export"),
+          onSelect: () => dialog.trigger("session.export"),
         },
         {
           display: "/timeline",
           description: "jump to message",
-          onSelect: () => command.trigger("session.timeline"),
+          onSelect: () => dialog.trigger("session.timeline"),
         },
         {
           display: "/fork",
           description: "fork from message",
-          onSelect: () => command.trigger("session.fork"),
+          onSelect: () => dialog.trigger("session.fork"),
         },
         {
           display: "/thinking",
           description: "toggle thinking visibility",
-          onSelect: () => command.trigger("session.toggle.thinking"),
+          onSelect: () => dialog.trigger("session.toggle.thinking"),
         },
       )
       if (sync.data.config.share !== "disabled") {
@@ -411,7 +419,7 @@ export function Autocomplete(props: {
           display: "/share",
           disabled: !!s.share?.url,
           description: "share a session",
-          onSelect: () => command.trigger("session.share"),
+          onSelect: () => dialog.trigger("session.share"),
         })
       }
     }
@@ -421,64 +429,64 @@ export function Autocomplete(props: {
         display: "/new",
         aliases: ["/clear"],
         description: "create a new session",
-        onSelect: () => command.trigger("session.new"),
+        onSelect: () => dialog.trigger("session.new"),
       },
       {
         display: "/models",
         description: "list models",
-        onSelect: () => command.trigger("model.list"),
+        onSelect: () => dialog.trigger("model.list"),
       },
       {
         display: "/agents",
         description: "list agents",
-        onSelect: () => command.trigger("agent.list"),
+        onSelect: () => dialog.trigger("agent.list"),
       },
       {
         display: "/session",
         aliases: ["/resume", "/continue"],
         description: "list sessions",
-        onSelect: () => command.trigger("session.list"),
+        onSelect: () => dialog.trigger("session.list"),
       },
       {
         display: "/status",
         description: "show status",
-        onSelect: () => command.trigger("opencode.status"),
+        onSelect: () => dialog.trigger("opencode.status"),
       },
       {
         display: "/mcp",
         description: "toggle MCPs",
-        onSelect: () => command.trigger("mcp.list"),
+        onSelect: () => dialog.trigger("mcp.list"),
       },
       {
         display: "/theme",
         description: "toggle theme",
-        onSelect: () => command.trigger("theme.switch"),
+        onSelect: () => dialog.trigger("theme.switch"),
       },
       {
         display: "/editor",
         description: "open editor",
-        onSelect: () => command.trigger("prompt.editor", "prompt"),
+        onSelect: () => dialog.trigger("prompt.editor", "prompt"),
       },
       {
         display: "/connect",
         description: "connect to a provider",
-        onSelect: () => command.trigger("provider.connect"),
+        onSelect: () => dialog.trigger("provider.connect"),
       },
       {
         display: "/help",
         description: "show help",
-        onSelect: () => command.trigger("help.show"),
+        onSelect: () => dialog.trigger("help.show"),
       },
       {
         display: "/commands",
         description: "show all commands",
-        onSelect: () => command.show(),
+        onSelect: () => dialog.show(),
       },
       {
         display: "/exit",
         aliases: ["/quit", "/q"],
         description: "exit the app",
-        onSelect: () => command.trigger("app.exit"),
+        onSelect: () => dialog.trigger("app.exit"),
       },
     )
     const max = firstBy(results, [(x) => x.display.length, "desc"])?.display.length
@@ -584,7 +592,7 @@ export function Autocomplete(props: {
   }
 
   function show(mode: "@" | "/") {
-    command.keybinds(false)
+    dialog.keybinds(false)
     setStore({
       visible: mode,
       index: props.input().cursorOffset,
@@ -601,7 +609,7 @@ export function Autocomplete(props: {
         draft.input = props.input().plainText
       })
     }
-    command.keybinds(true)
+    dialog.keybinds(true)
     setStore("visible", false)
   }
 

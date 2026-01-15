@@ -1193,6 +1193,7 @@ export namespace Server {
             z.object({
               providerID: z.string(),
               modelID: z.string(),
+              prompt: z.string().describe("Prompt to use for compaction"),
               auto: z.boolean().optional().default(false),
             }),
           ),
@@ -1218,6 +1219,7 @@ export namespace Server {
                 modelID: body.modelID,
               },
               auto: body.auto,
+              prompt: body.prompt,
             })
             await SessionPrompt.loop(sessionID)
             return c.json(true)
