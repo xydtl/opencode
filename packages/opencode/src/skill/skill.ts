@@ -1,4 +1,5 @@
 import z from "zod"
+import path from "path"
 import { Config } from "../config/config"
 import { Instance } from "../project/instance"
 import { NamedError } from "@opencode-ai/util/error"
@@ -109,6 +110,34 @@ export namespace Skill {
         onlyFiles: true,
         followSymlinks: true,
       })) {
+        await addSkill(match)
+      }
+    }
+
+    // Scan custom skill paths from config
+    const cfg = await Config.get()
+    for (const raw of cfg.skill?.paths ?? []) {
+      const resolved = raw.startsWith("~")
+        ? path.join(Global.Path.home, raw.slice(1))
+        : path.isAbsolute(raw)
+          ? raw
+          : path.resolve(Instance.directory, raw)
+
+      if (!(await Filesystem.isDir(resolved))) continue
+
+      const matches = await Array.fromAsync(
+        OPENCODE_SKILL_GLOB.scan({
+          cwd: resolved,
+          absolute: true,
+          onlyFiles: true,
+          followSymlinks: true,
+        }),
+      ).catch((error) => {
+        log.error("failed custom skill directory scan", { dir: resolved, error })
+        return []
+      })
+
+      for (const match of matches) {
         await addSkill(match)
       }
     }
