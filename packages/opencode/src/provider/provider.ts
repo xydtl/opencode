@@ -37,6 +37,7 @@ import { createPerplexity } from "@ai-sdk/perplexity"
 import { createVercel } from "@ai-sdk/vercel"
 import { createGitLab } from "@gitlab/gitlab-ai-provider"
 import { ProviderTransform } from "./transform"
+import { ProviderModelDetection } from "./model-detection"
 
 export namespace Provider {
   const log = Log.create({ service: "provider" })
@@ -941,6 +942,15 @@ export namespace Provider {
       }
 
       log.info("found", { providerID })
+    }
+
+    // auto-detect models
+    for (const [providerID, provider] of Object.entries(providers)) {
+      try {
+        await ProviderModelDetection.populateModels(provider, config.provider?.[providerID], modelsDev[providerID])
+      } catch (error) {
+        log.warn("failed to auto-detect models", { providerID, error })
+      }
     }
 
     return {
