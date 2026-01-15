@@ -169,6 +169,7 @@ export type AssistantMessage = {
     }
   }
   finish?: string
+  variant?: string
 }
 
 export type Message = UserMessage | AssistantMessage
@@ -1320,6 +1321,10 @@ export type PermissionConfig =
 
 export type AgentConfig = {
   model?: string
+  /**
+   * Default variant to use for this agent
+   */
+  variant?: string
   temperature?: number
   top_p?: number
   prompt?: string
@@ -2006,6 +2011,7 @@ export type Agent = {
     providerID: string
   }
   prompt?: string
+  variant?: string
   options: {
     [key: string]: unknown
   }

@@ -89,7 +89,7 @@ export const RunCommand = cmd({
       })
       .option("variant", {
         type: "string",
-        describe: "model variant (provider-specific reasoning effort, e.g., high, max, minimal)",
+        describe: "model variant (provider-specific reasoning effort, e.g., none, low, medium, high, xhigh, max)",
       })
   },
   handler: async (args) => {

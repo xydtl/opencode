@@ -294,6 +294,9 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             const key = `${m.provider.id}/${m.id}`
             return store.variant?.[key]
           },
+          effective() {
+            return this.current() ?? agent.current()?.variant
+          },
           list() {
             const m = current()
             if (!m) return []
@@ -313,12 +316,12 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           cycle() {
             const variants = this.list()
             if (variants.length === 0) return
-            const currentVariant = this.current()
-            if (!currentVariant) {
+            const effective = this.effective()
+            if (!effective) {
               this.set(variants[0])
               return
             }
-            const index = variants.indexOf(currentVariant)
+            const index = variants.indexOf(effective)
             if (index === -1 || index === variants.length - 1) {
               this.set(undefined)
               return

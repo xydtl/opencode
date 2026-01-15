@@ -91,8 +91,8 @@ export namespace LLM {
       system.push(header, rest.join("\n"))
     }
 
-    const variant =
-      !input.small && input.model.variants && input.user.variant ? input.model.variants[input.user.variant] : {}
+    const selectedVariant = input.user.variant ?? input.agent.variant
+    const variant = !input.small && input.model.variants && selectedVariant ? input.model.variants[selectedVariant] : {}
     const base = input.small
       ? ProviderTransform.smallOptions(input.model)
       : ProviderTransform.options(input.model, input.sessionID, provider.options)

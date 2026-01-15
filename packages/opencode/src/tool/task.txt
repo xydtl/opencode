@@ -5,6 +5,12 @@ Available agent types and the tools they have access to:
 
 When using the Task tool, you must specify a subagent_type parameter to select which agent type to use.
 
+Optional override parameters:
+- model: Override the subagent's default model (format: providerID/modelID, e.g. "anthropic/claude-haiku-4-5")
+- variant: Override the subagent's default variant (e.g. "low", "medium", "high")
+
+These overrides take priority over the agent's configured defaults, allowing dynamic model/variant selection per task.
+
 When to use the Task tool:
 - When you are instructed to execute custom slash commands. Use the Task tool with the slash command invocation as the entire prompt. The slash command can take arguments. For example: Task(description="Check the file", prompt="/check-file path/to/file.py")
 

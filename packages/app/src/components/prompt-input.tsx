@@ -1066,7 +1066,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       providerID: currentModel.provider.id,
     }
     const agent = currentAgent.name
-    const variant = local.model.variant.current()
+    const variant = local.model.variant.effective()
 
     const clearInput = () => {
       prompt.reset()
@@ -1604,7 +1604,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                       class="text-text-base _hidden group-hover/prompt-input:inline-block capitalize text-12-regular"
                       onClick={() => local.model.variant.cycle()}
                     >
-                      {local.model.variant.current() ?? "Default"}
+                      {local.model.variant.effective() ?? "Default"}
                     </Button>
                   </TooltipKeybind>
                 </Show>

@@ -35,6 +35,7 @@ export namespace Agent {
         })
         .optional(),
       prompt: z.string().optional(),
+      variant: z.string().optional(),
       options: z.record(z.string(), z.any()),
       steps: z.number().int().positive().optional(),
     })
@@ -209,6 +210,7 @@ export namespace Agent {
           native: false,
         }
       if (value.model) item.model = Provider.parseModel(value.model)
+      if (value.variant) item.variant = value.variant
       item.prompt = value.prompt ?? item.prompt
       item.description = value.description ?? item.description
       item.temperature = value.temperature ?? item.temperature
