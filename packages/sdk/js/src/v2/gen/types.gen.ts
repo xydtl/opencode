@@ -484,7 +484,9 @@ export type EventPermissionReplied = {
   properties: {
     sessionID: string
     requestID: string
-    reply: "once" | "always" | "reject"
+    reply: "once" | "always" | "reject" | "interject"
+    interjection?: string
+    message?: string
   }
 }
 
@@ -3541,7 +3543,8 @@ export type SessionUnrevertResponse = SessionUnrevertResponses[keyof SessionUnre
 
 export type PermissionRespondData = {
   body?: {
-    response: "once" | "always" | "reject"
+    response: "once" | "always" | "reject" | "interject"
+    interjection?: string
   }
   path: {
     sessionID: string
@@ -3577,8 +3580,9 @@ export type PermissionRespondResponse = PermissionRespondResponses[keyof Permiss
 
 export type PermissionReplyData = {
   body?: {
-    reply: "once" | "always" | "reject"
-    message?: string
+     reply: "once" | "always" | "reject" | "interject"
+     interjection?: string
+     message?: string
   }
   path: {
     requestID: string
