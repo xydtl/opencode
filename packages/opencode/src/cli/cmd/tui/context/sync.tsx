@@ -28,6 +28,12 @@ import { useArgs } from "./args"
 import { batch, onMount } from "solid-js"
 import { Log } from "@/util/log"
 import type { Path } from "@opencode-ai/sdk"
+import { parseLinkHeader } from "@/util/link-header"
+
+/** Maximum messages kept in memory per session */
+const MAX_LOADED_MESSAGES = 500
+/** Chunk size for eviction when limit exceeded */
+const EVICTION_CHUNK_SIZE = 50
 
 export const { use: useSync, provider: SyncProvider } = createSimpleContext({
   name: "Sync",
@@ -48,6 +54,15 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       }
       config: Config
       session: Session[]
+      message_page: {
+        [sessionID: string]: {
+          hasOlder: boolean
+          hasNewer: boolean
+          loading: boolean
+          loadingDirection?: "older" | "newer"
+          error?: string
+        }
+      }
       session_status: {
         [sessionID: string]: SessionStatus
       }
@@ -89,6 +104,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
       provider: [],
       provider_default: {},
       session: [],
+      message_page: {},
       session_status: {},
       session_diff: {},
       todo: {},
@@ -226,22 +242,26 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
         }
 
         case "message.updated": {
-          const messages = store.message[event.properties.info.sessionID]
+          const sessionID = event.properties.info.sessionID
+          const page = store.message_page[sessionID]
+          const messages = store.message[sessionID]
           if (!messages) {
-            setStore("message", event.properties.info.sessionID, [event.properties.info])
+            setStore("message", sessionID, [event.properties.info])
             break
           }
           const result = Binary.search(messages, event.properties.info.id, (m) => m.id)
           if (result.found) {
-            setStore("message", event.properties.info.sessionID, result.index, reconcile(event.properties.info))
+            setStore("message", sessionID, result.index, reconcile(event.properties.info))
+            break
+          }
+          if (page?.hasNewer) {
             break
           }
           setStore(
             "message",
-            event.properties.info.sessionID,
+            sessionID,
             produce((draft) => {
               draft.splice(result.index, 0, event.properties.info)
-              if (draft.length > 100) draft.shift()
             }),
           )
           break
@@ -261,6 +281,13 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
           break
         }
         case "message.part.updated": {
+          const sessionID = event.properties.part.sessionID
+          const page = store.message_page[sessionID]
+          const messages = store.message[sessionID]
+          const messageExists = messages?.some((m) => m.id === event.properties.part.messageID)
+          if (page?.hasNewer && !messageExists) {
+            break
+          }
           const parts = store.part[event.properties.part.messageID]
           if (!parts) {
             setStore("part", event.properties.part.messageID, [event.properties.part])
@@ -371,6 +398,7 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
     })
 
     const fullSyncedSessions = new Set<string>()
+    const loadingGuard = new Set<string>()
     const result = {
       data: store,
       set: setStore,
@@ -404,6 +432,8 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
             sdk.client.session.todo({ sessionID }),
             sdk.client.session.diff({ sessionID }),
           ])
+          const link = messages.response.headers.get("link") ?? ""
+          const hasOlder = parseLinkHeader(link).prev !== undefined
           setStore(
             produce((draft) => {
               const match = Binary.search(draft.session, sessionID, (s) => s.id)
@@ -415,9 +445,120 @@ export const { use: useSync, provider: SyncProvider } = createSimpleContext({
                 draft.part[message.info.id] = message.parts
               }
               draft.session_diff[sessionID] = diff.data ?? []
+              draft.message_page[sessionID] = { hasOlder, hasNewer: false, loading: false, error: undefined }
             }),
           )
           fullSyncedSessions.add(sessionID)
+        },
+        async loadOlder(sessionID: string) {
+          if (loadingGuard.has(sessionID)) return
+          loadingGuard.add(sessionID)
+          try {
+            const page = store.message_page[sessionID]
+            if (page?.loading || !page?.hasOlder) return
+
+            const messages = store.message[sessionID] ?? []
+            const oldest = messages.at(0)
+            if (!oldest) return
+
+            setStore("message_page", sessionID, { ...page, loading: true, loadingDirection: "older", error: undefined })
+
+            const res = await sdk.client.session.messages(
+              { sessionID, before: oldest.id, limit: 100 },
+              { throwOnError: true },
+            )
+            const link = res.response.headers.get("link") ?? ""
+            const hasOlder = parseLinkHeader(link).prev !== undefined
+            setStore(
+              produce((draft) => {
+                const existing = draft.message[sessionID] ?? []
+                for (const msg of res.data ?? []) {
+                  const match = Binary.search(existing, msg.info.id, (m) => m.id)
+                  if (!match.found) {
+                    existing.splice(match.index, 0, msg.info)
+                    draft.part[msg.info.id] = msg.parts
+                  }
+                }
+                if (existing.length > MAX_LOADED_MESSAGES + EVICTION_CHUNK_SIZE) {
+                  const evicted = existing.splice(-(existing.length - MAX_LOADED_MESSAGES))
+                  for (const msg of evicted) delete draft.part[msg.id]
+                  draft.message_page[sessionID] = { hasOlder, hasNewer: true, loading: false, error: undefined }
+                } else {
+                  draft.message_page[sessionID] = {
+                    hasOlder,
+                    hasNewer: draft.message_page[sessionID]?.hasNewer ?? false,
+                    loading: false,
+                    error: undefined,
+                  }
+                }
+              }),
+            )
+          } catch (e) {
+            const page = store.message_page[sessionID]
+            setStore("message_page", sessionID, {
+              hasOlder: page?.hasOlder ?? true,
+              hasNewer: page?.hasNewer ?? false,
+              loading: false,
+              error: e instanceof Error ? e.message : String(e),
+            })
+          } finally {
+            loadingGuard.delete(sessionID)
+          }
+        },
+        async loadNewer(sessionID: string) {
+          if (loadingGuard.has(sessionID)) return
+          loadingGuard.add(sessionID)
+          try {
+            const page = store.message_page[sessionID]
+            if (page?.loading || !page?.hasNewer) return
+
+            const messages = store.message[sessionID] ?? []
+            const newest = messages.at(-1)
+            if (!newest) return
+
+            setStore("message_page", sessionID, { ...page, loading: true, loadingDirection: "newer", error: undefined })
+
+            const res = await sdk.client.session.messages(
+              { sessionID, after: newest.id, limit: 100 },
+              { throwOnError: true },
+            )
+            const link = res.response.headers.get("link") ?? ""
+            const hasNewer = parseLinkHeader(link).next !== undefined
+            setStore(
+              produce((draft) => {
+                const existing = draft.message[sessionID] ?? []
+                for (const msg of res.data ?? []) {
+                  const match = Binary.search(existing, msg.info.id, (m) => m.id)
+                  if (!match.found) {
+                    existing.splice(match.index, 0, msg.info)
+                    draft.part[msg.info.id] = msg.parts
+                  }
+                }
+                if (existing.length > MAX_LOADED_MESSAGES + EVICTION_CHUNK_SIZE) {
+                  const evicted = existing.splice(0, existing.length - MAX_LOADED_MESSAGES)
+                  for (const msg of evicted) delete draft.part[msg.id]
+                  draft.message_page[sessionID] = { hasOlder: true, hasNewer, loading: false, error: undefined }
+                } else {
+                  draft.message_page[sessionID] = {
+                    hasOlder: draft.message_page[sessionID]?.hasOlder ?? false,
+                    hasNewer,
+                    loading: false,
+                    error: undefined,
+                  }
+                }
+              }),
+            )
+          } catch (e) {
+            const page = store.message_page[sessionID]
+            setStore("message_page", sessionID, {
+              hasOlder: page?.hasOlder ?? false,
+              hasNewer: page?.hasNewer ?? true,
+              loading: false,
+              error: e instanceof Error ? e.message : String(e),
+            })
+          } finally {
+            loadingGuard.delete(sessionID)
+          }
         },
       },
       bootstrap,
