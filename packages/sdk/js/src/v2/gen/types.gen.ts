@@ -1568,6 +1568,10 @@ export type Config = {
      * Control diff rendering style: 'auto' adapts to terminal width, 'stacked' always shows single column
      */
     diff_style?: "auto" | "stacked"
+    /**
+     * Enable sidebar overlay mode on narrow screens (default: true). Set to false to always show sidebar side-by-side with content
+     */
+    sidebar_overlay?: boolean
   }
   server?: ServerConfig
   /**
