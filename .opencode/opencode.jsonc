@@ -9,6 +9,29 @@
     "opencode": {
       "options": {},
     },
+    // Example ACP provider configuration for Cursor
+    // See packages/opencode/src/provider/acp/README.md for full documentation
+    "cursor-acp": {
+      "name": "Cursor Agent (ACP)",
+      "type": "acp",
+      "options": {
+        "command": "cursor-agent",
+        "args": ["acp"],
+      },
+      "models": {
+        "auto": {
+          "id": "auto",
+          "name": "Cursor Auto",
+          "tool_call": true,
+          "temperature": true,
+          "attachment": true,
+          "limit": {
+            "context": 200000,
+            "output": 8192,
+          },
+        },
+      },
+    },
   },
   "mcp": {
     "context7": {
