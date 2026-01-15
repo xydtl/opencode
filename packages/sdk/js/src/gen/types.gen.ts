@@ -1199,6 +1199,10 @@ export type Config = {
      * Control diff rendering style: 'auto' adapts to terminal width, 'stacked' always shows single column
      */
     diff_style?: "auto" | "stacked"
+    /**
+     * Maximum number of messages to load per session (default: 100)
+     */
+    message_limit?: number
   }
   /**
    * Command configuration, see https://opencode.ai/docs/commands

@@ -39,9 +39,12 @@ export function DialogSessionList() {
 
   const options = createMemo(() => {
     const today = new Date().toDateString()
+    const isSearching = !!search()
+    const limit = sync.data.config.tui?.session_list_limit ?? 150
     return sessions()
       .filter((x) => x.parentID === undefined)
       .toSorted((a, b) => b.time.updated - a.time.updated)
+      .slice(0, isSearching ? undefined : limit)
       .map((x) => {
         const date = new Date(x.time.updated)
         let category = date.toDateString()

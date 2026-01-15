@@ -9128,6 +9128,18 @@
                 "description": "Control diff rendering style: 'auto' adapts to terminal width, 'stacked' always shows single column",
                 "type": "string",
                 "enum": ["auto", "stacked"]
+              },
+              "message_limit": {
+                "description": "Maximum number of messages to load per session (default: 100)",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
+              },
+              "session_list_limit": {
+                "description": "Maximum number of sessions to display in session list (default: 150)",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10000
               }
             }
           },

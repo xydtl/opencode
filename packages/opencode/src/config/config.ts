@@ -765,6 +765,20 @@ export namespace Config {
       .enum(["auto", "stacked"])
       .optional()
       .describe("Control diff rendering style: 'auto' adapts to terminal width, 'stacked' always shows single column"),
+    message_limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(10000)
+      .optional()
+      .describe("Maximum number of messages to load per session (default: 100)"),
+    session_list_limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(10000)
+      .optional()
+      .describe("Maximum number of sessions to display in session list (default: 150)"),
   })
 
   export const Server = z
